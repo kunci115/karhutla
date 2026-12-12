@@ -1,0 +1,11 @@
+[package]
+name = "karhutla-io"
+description = "Readers and writers for karhutla"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+karhutla-core = { path = "../karhutla-core", version = "0.1.0" }
+csv = "1"
+thiserror = "2"

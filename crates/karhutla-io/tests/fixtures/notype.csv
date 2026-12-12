@@ -1,0 +1,2 @@
+latitude,longitude,brightness,scan,track,acq_date,acq_time,satellite,instrument,confidence,version,bright_t31,frp,daynight
+-2.2,113.9,330,0.39,0.36,2019-09-15,0612,N20,VIIRS,low,2,290,4.5,D
