@@ -254,3 +254,22 @@ fn validate_writes_identical_reports() {
     let md = read(&d.join("a"), "report.md");
     assert!(md.contains("not burned area") && md.contains("cross-check, not an accuracy estimate"));
 }
+
+/// The expected file is committed, so every platform must reproduce it byte for byte.
+#[test]
+fn matches_the_committed_golden_output() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let out = dir("golden");
+    let o = events(&fixtures.join("golden_input.csv"), &out, &[]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    for (file, golden) in [
+        ("events.csv", "golden_events.csv"),
+        ("events.geojson", "golden_events.geojson"),
+    ] {
+        assert_eq!(
+            read(&out, file),
+            std::fs::read_to_string(fixtures.join(golden)).unwrap(),
+            "{file}"
+        );
+    }
+}

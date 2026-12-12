@@ -12,3 +12,8 @@ rayon = "1"
 libm = "0.2"
 
 [dev-dependencies]
+criterion = "0.7"
+
+[[bench]]
+name = "track"
+harness = false
