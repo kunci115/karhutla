@@ -273,3 +273,62 @@ fn matches_the_committed_golden_output() {
         );
     }
 }
+
+fn write_tif(path: &Path, size: u32, pixel: f64, west: f64, north: f64, value: u8) {
+    use tiff::encoder::{colortype, TiffEncoder};
+    use tiff::tags::Tag;
+    let mut enc = TiffEncoder::new(std::fs::File::create(path).unwrap()).unwrap();
+    let mut img = enc.new_image::<colortype::Gray8>(size, size).unwrap();
+    let tags = img.encoder();
+    tags.write_tag(Tag::ModelPixelScaleTag, &[pixel, pixel, 0.0][..])
+        .unwrap();
+    tags.write_tag(
+        Tag::ModelTiepointTag,
+        &[0.0, 0.0, 0.0, west, north, 0.0][..],
+    )
+    .unwrap();
+    tags.write_tag(
+        Tag::GeoKeyDirectoryTag,
+        &[1u16, 1, 0, 1, 2048, 0, 1, 4326][..],
+    )
+    .unwrap();
+    img.write_data(&vec![value; (size * size) as usize])
+        .unwrap();
+}
+
+/// Burned area far from every detection must still land in peat or non-peat.
+#[test]
+fn peat_split_covers_the_whole_study_box() {
+    let d = dir("peat_split");
+    let (burned, peat) = (d.join("burned.tif"), d.join("peat.tif"));
+    write_tif(&burned, 200, 0.005, 113.0, -1.5, 1);
+    write_tif(&peat, 14, 0.1, 112.8, -1.3, 0); // wider than the box
+    for (name, input) in [("some", &rows()[..20]), ("none", &rows()[..0])] {
+        let input = write_input(&d, input);
+        let out = d.join(name);
+        let o = Command::new(env!("CARGO_BIN_EXE_karhutla"))
+            .arg("validate")
+            .arg("--input")
+            .arg(&input)
+            .arg("--burned")
+            .arg(&burned)
+            .arg("--peat")
+            .arg(&peat)
+            .args(["--bbox", "113.0,-2.5,114.0,-1.5"])
+            .arg("--out")
+            .arg(&out)
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        let r: serde_json::Value = serde_json::from_str(&read(&out, "report.json")).unwrap();
+        let get = |k: &str, f: &str| r[k][f].as_f64().unwrap();
+        for field in ["tp_ha", "fp_ha", "fn_ha"] {
+            let split = get("spatial_peat", field) + get("spatial_non_peat", field);
+            assert!(
+                (split - get("spatial", field)).abs() < 1e-6,
+                "{name} {field}: {split} vs {}",
+                get("spatial", field)
+            );
+        }
+    }
+}

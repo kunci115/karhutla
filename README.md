@@ -36,6 +36,9 @@ EPSG:4326. See [docs/data.md](docs/data.md) for where the data comes from.
 
 ## Limits
 
+- **Event grouping is not calibrated.** The 1 km / 5 day default has not been
+  checked against reference events, and event counts and sizes change a lot
+  with it. See [docs/validation-v0.1.md](docs/validation-v0.1.md).
 - The footprint is the area covered by hotspot detections. **It is not burned
   area.** Swath orientation is ignored.
 - Clouds, smoke and smouldering peat fires can be missed by the satellite.

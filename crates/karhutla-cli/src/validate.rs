@@ -1,7 +1,8 @@
-use crate::common::{hash, raster_for, CliError, InputArgs, LinkArgs};
+use crate::common::{hash, CliError, InputArgs, LinkArgs};
 use clap::Args;
-use karhutla_core::CellSampler;
+use karhutla_core::{BBox, CellSampler};
 use karhutla_events::track;
+use karhutla_io::Raster;
 use karhutla_validate::{build_report, burned_fraction, read_points, read_reference, ReportInput};
 use serde_json::json;
 use std::path::PathBuf;
@@ -51,7 +52,21 @@ pub fn run(input: &InputArgs, link: &LinkArgs, against: &Against) -> Result<(), 
     });
     let points = against.points.as_deref().map(read_points).transpose()?;
     let burned = burned_fraction(&against.burned, bbox)?;
-    let peat = raster_for(input.peat.as_deref(), &catalog)?;
+    // Peat is read over the whole study box, not just around the detections:
+    // missed burned area can be anywhere in it. The margin covers the cells
+    // that reach past the box edge.
+    const MARGIN: f64 = 0.01;
+    let peat_window = BBox {
+        west: bbox.west - MARGIN,
+        south: bbox.south - MARGIN,
+        east: bbox.east + MARGIN,
+        north: bbox.north + MARGIN,
+    };
+    let peat = input
+        .peat
+        .as_deref()
+        .map(|path| Raster::read_window(path, peat_window))
+        .transpose()?;
 
     let report = build_report(ReportInput {
         catalog: &catalog,
