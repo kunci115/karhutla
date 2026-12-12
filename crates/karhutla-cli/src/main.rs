@@ -1,3 +1,4 @@
+mod calibrate;
 mod common;
 
 use clap::{Parser, Subcommand};
@@ -27,6 +28,14 @@ enum Command {
         input: InputArgs,
         #[command(flatten)]
         link: LinkArgs,
+    },
+    /// Score linking radius and gap combinations against a reference.
+    Calibrate {
+        #[command(flatten)]
+        input: InputArgs,
+        /// CSV with columns lat,lon,date,event_id.
+        #[arg(long)]
+        reference: PathBuf,
     },
 }
 
@@ -58,6 +67,9 @@ fn main() -> ExitCode {
         Command::Events { input, link } => input
             .init_threads()
             .and_then(|()| run_events(&input, &link)),
+        Command::Calibrate { input, reference } => input
+            .init_threads()
+            .and_then(|()| calibrate::run(&input, &reference)),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

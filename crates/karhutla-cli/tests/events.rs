@@ -165,3 +165,32 @@ fn peat_raster_fills_the_column() {
     assert_eq!(row[13], "100");
     assert!(read(&d.join("out"), "manifest.json").contains("peat.tif"));
 }
+
+#[test]
+fn calibrate_writes_the_sweep_table() {
+    let d = dir("calibrate");
+    let input = write_input(&d, &rows()[..20]);
+    let reference = d.join("ref.csv");
+    std::fs::write(
+        &reference,
+        "lat,lon,date,event_id\n-2.00000,113.00000,2019-09-01,1\n",
+    )
+    .unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_karhutla"))
+        .arg("calibrate")
+        .arg("--input")
+        .arg(&input)
+        .arg("--reference")
+        .arg(&reference)
+        .arg("--out")
+        .arg(d.join("out"))
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let sweep = read(&d.join("out"), "sweep.csv");
+    assert_eq!(sweep.lines().count(), 31);
+    assert!(sweep.starts_with(
+        "radius_m,gap_days,f1,precision,recall,split,merge,matched,unmatched,median_start_diff_days,largest_event\n"
+    ));
+    assert!(String::from_utf8_lossy(&o.stdout).contains("best: radius"));
+}

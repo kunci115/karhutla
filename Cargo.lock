@@ -276,9 +276,11 @@ name = "karhutla-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "csv",
  "karhutla-core",
  "karhutla-events",
  "karhutla-io",
+ "karhutla-validate",
  "rayon",
  "serde",
  "serde_json",
@@ -314,6 +316,18 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tiff",
+]
+
+[[package]]
+name = "karhutla-validate"
+version = "0.1.0"
+dependencies = [
+ "csv",
+ "karhutla-core",
+ "karhutla-events",
+ "karhutla-io",
+ "serde",
+ "thiserror",
 ]
 
 [[package]]
