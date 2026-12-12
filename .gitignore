@@ -1,0 +1,5 @@
+target/
+data/
+.archify/
+.superpowers/
+.DS_Store
