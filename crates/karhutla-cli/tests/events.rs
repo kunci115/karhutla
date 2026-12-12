@@ -134,3 +134,34 @@ fn invalid_options_exit_2() {
         assert_eq!(o.status.code(), Some(2), "{args:?}");
     }
 }
+
+#[test]
+fn peat_raster_fills_the_column() {
+    use tiff::encoder::{colortype, TiffEncoder};
+    use tiff::tags::Tag;
+    let d = dir("peat");
+    let tif = d.join("peat.tif");
+    let mut enc = TiffEncoder::new(std::fs::File::create(&tif).unwrap()).unwrap();
+    let mut img = enc.new_image::<colortype::Gray8>(1, 1).unwrap();
+    let tags = img.encoder();
+    tags.write_tag(Tag::ModelPixelScaleTag, &[10.0f64, 10.0, 0.0][..])
+        .unwrap();
+    tags.write_tag(
+        Tag::ModelTiepointTag,
+        &[0.0f64, 0.0, 0.0, 110.0, 0.0, 0.0][..],
+    )
+    .unwrap();
+    tags.write_tag(
+        Tag::GeoKeyDirectoryTag,
+        &[1u16, 1, 0, 1, 2048, 0, 1, 4326][..],
+    )
+    .unwrap();
+    img.write_data(&[1u8]).unwrap();
+    let input = write_input(&d, &rows()[..3]);
+    let o = events(&input, &d.join("out"), &["--peat", tif.to_str().unwrap()]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let csv = read(&d.join("out"), "events.csv");
+    let row: Vec<&str> = csv.lines().nth(1).unwrap().split(',').collect();
+    assert_eq!(row[13], "100");
+    assert!(read(&d.join("out"), "manifest.json").contains("peat.tif"));
+}

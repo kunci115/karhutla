@@ -1,7 +1,7 @@
 mod common;
 
 use clap::{Parser, Subcommand};
-use common::{CliError, InputArgs, LinkArgs};
+use common::{annotate_from, CliError, InputArgs, LinkArgs};
 use karhutla_events::track;
 use karhutla_io::{write_catalog, Manifest};
 use serde_json::json;
@@ -33,7 +33,8 @@ enum Command {
 fn run_events(input: &InputArgs, link: &LinkArgs) -> Result<(), CliError> {
     let loaded = input.load()?;
     let linker = link.linker();
-    let catalog = track(&loaded.detections, &linker);
+    let mut catalog = track(&loaded.detections, &linker);
+    annotate_from(input, &mut catalog)?;
     let manifest = Manifest {
         library_version: env!("CARGO_PKG_VERSION").to_string(),
         config: json!({"filter": loaded.filter_config, "linker": linker}),

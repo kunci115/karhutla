@@ -1,10 +1,10 @@
 //! Arguments and loading shared by all commands.
 use clap::Args;
-use karhutla_core::{BBox, Detection, FilterReport};
-use karhutla_events::{filter, FilterConfig, SpaceTimeLinker};
-use karhutla_io::{read_firms, InputHash};
+use karhutla_core::{BBox, Catalog, CellSampler, Detection, FilterReport};
+use karhutla_events::{annotate, filter, FilterConfig, SpaceTimeLinker};
+use karhutla_io::{read_firms, InputHash, Raster};
 use sha2::{Digest, Sha256};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub type CliError = Box<dyn std::error::Error>;
 
@@ -19,6 +19,12 @@ pub struct InputArgs {
     /// Keep only detections inside west,south,east,north (degrees).
     #[arg(long, value_parser = parse_bbox, allow_hyphen_values = true)]
     pub bbox: Option<BBox>,
+    /// GeoTIFF where 1 marks peat.
+    #[arg(long)]
+    pub peat: Option<PathBuf>,
+    /// GeoTIFF of land-cover class codes.
+    #[arg(long)]
+    pub landcover: Option<PathBuf>,
     /// Keep low-confidence detections.
     #[arg(long)]
     pub keep_low_confidence: bool,
@@ -46,6 +52,18 @@ impl LinkArgs {
     }
 }
 
+/// Fill peat and land-cover shares from the rasters named on the command line.
+pub fn annotate_from(input: &InputArgs, catalog: &mut Catalog) -> Result<(), CliError> {
+    let peat = raster_for(input.peat.as_deref(), catalog)?;
+    let landcover = raster_for(input.landcover.as_deref(), catalog)?;
+    annotate(
+        catalog,
+        peat.as_ref().map(|r| r as &dyn CellSampler),
+        landcover.as_ref().map(|r| r as &dyn CellSampler),
+    );
+    Ok(())
+}
+
 pub struct Loaded {
     pub detections: Vec<Detection>,
     pub report: FilterReport,
@@ -68,18 +86,10 @@ impl InputArgs {
         let mut inputs = Vec::new();
         for path in &self.input {
             all.extend(read_firms(path)?);
-            let bytes = std::fs::read(path)?;
-            inputs.push(InputHash {
-                file_name: path
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into_owned(),
-                sha256: Sha256::digest(&bytes)
-                    .iter()
-                    .map(|b| format!("{b:02x}"))
-                    .collect(),
-            });
+            inputs.push(hash(path)?);
+        }
+        for path in self.peat.iter().chain(&self.landcover) {
+            inputs.push(hash(path)?);
         }
         inputs.sort_by(|a, b| (&a.sha256, &a.file_name).cmp(&(&b.sha256, &b.file_name)));
         let filter_config = FilterConfig {
@@ -95,6 +105,47 @@ impl InputArgs {
             inputs,
         })
     }
+}
+
+/// Hash in blocks: rasters can be large.
+pub fn hash(path: &Path) -> Result<InputHash, CliError> {
+    let mut hasher = Sha256::new();
+    let mut file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    std::io::copy(&mut file, &mut hasher)?;
+    Ok(InputHash {
+        file_name: path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
+        sha256: hasher
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect(),
+    })
+}
+
+/// Load the window of `path` that covers every footprint in the catalog.
+pub fn raster_for(path: Option<&Path>, catalog: &Catalog) -> Result<Option<Raster>, CliError> {
+    let Some(path) = path else { return Ok(None) };
+    let mut boxes = catalog.events.iter().map(|e| e.bbox);
+    let Some(first) = boxes.next() else {
+        return Ok(None);
+    };
+    let mut all = boxes.fold(first, |a, b| BBox {
+        west: a.west.min(b.west),
+        south: a.south.min(b.south),
+        east: a.east.max(b.east),
+        north: a.north.max(b.north),
+    });
+    // Footprints reach a few kilometres beyond the detection centres.
+    const MARGIN: f64 = 0.1;
+    all.west -= MARGIN;
+    all.south -= MARGIN;
+    all.east += MARGIN;
+    all.north += MARGIN;
+    Ok(Some(Raster::read_window(path, all)?))
 }
 
 pub fn parse_bbox(s: &str) -> Result<BBox, String> {
