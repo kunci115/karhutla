@@ -73,6 +73,7 @@ name = "karhutla-events"
 version = "0.1.0"
 dependencies = [
  "karhutla-core",
+ "libm",
  "rayon",
  "serde",
 ]

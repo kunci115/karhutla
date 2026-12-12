@@ -1,6 +1,7 @@
+use crate::summary::summarise;
 use crate::{grid, Linker};
 use karhutla_core::geo::{chord_m, dist2, unit_xyz_m};
-use karhutla_core::{canonical_cmp, BBox, Catalog, Detection, Event};
+use karhutla_core::{canonical_cmp, Catalog, Detection};
 use rayon::prelude::*;
 use std::collections::BTreeMap;
 
@@ -27,7 +28,7 @@ pub fn track(detections: &[Detection], linker: &dyn Linker) -> Catalog {
     }
     let events = members
         .into_par_iter()
-        .map(|m| new_event(&detections, m))
+        .map(|m| summarise(&detections, m))
         .collect();
     Catalog {
         detections,
@@ -89,37 +90,4 @@ fn root(parent: &mut [usize], mut i: usize) -> usize {
         i = parent[i];
     }
     i
-}
-
-fn new_event(d: &[Detection], members: Vec<usize>) -> Event {
-    let first = &d[members[0]];
-    let last = &d[members[members.len() - 1]];
-    let (y, mo, day, h, mi) = first.time.parts();
-    let e5 = |v: f64| (v * 1e5).round() as i64;
-    let id = format!(
-        "{y:04}{mo:02}{day:02}{h:02}{mi:02}-{}-{}-{}",
-        e5(first.lat),
-        e5(first.lon),
-        first.satellite.code()
-    );
-    Event {
-        id,
-        first: first.time,
-        last: last.time,
-        centroid: (first.lat, first.lon),
-        bbox: BBox {
-            west: first.lon,
-            south: first.lat,
-            east: first.lon,
-            north: first.lat,
-        },
-        footprint: Vec::new(),
-        footprint_area_ha: 0.0,
-        frp_total_mw: 0.0,
-        frp_max_mw: 0.0,
-        daily: Vec::new(),
-        peat_pct: None,
-        landcover_pct: BTreeMap::new(),
-        members,
-    }
 }
