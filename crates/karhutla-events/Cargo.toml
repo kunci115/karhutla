@@ -8,3 +8,6 @@ license.workspace = true
 [dependencies]
 karhutla-core = { path = "../karhutla-core", version = "0.1.0" }
 serde = { version = "1", features = ["derive"] }
+rayon = "1"
+
+[dev-dependencies]
