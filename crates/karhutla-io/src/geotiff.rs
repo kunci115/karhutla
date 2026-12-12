@@ -37,6 +37,15 @@ impl Image {
             .map_err(|e| fail(e.to_string()))?
             .with_limits(Limits::unlimited());
         let (width, height) = decoder.dimensions().map_err(|e| fail(e.to_string()))?;
+        // Tag 262 value 3 is a colour palette, which the decoder cannot read.
+        if decoder.get_tag_u32(Tag::PhotometricInterpretation).ok() == Some(3) {
+            return Err(fail(
+                "colour palette rasters are not supported; remove the palette first: \
+                 gdal_calc.py -A in.tif --calc=A --type=Byte --outfile=out.tif \
+                 (or gdal_translate through a VRT without its ColorTable)"
+                    .into(),
+            ));
+        }
         let color = decoder.colortype().map_err(|e| fail(e.to_string()))?;
         if color != ColorType::Gray(8) {
             return Err(fail(format!("expected one 8-bit band, found {color:?}")));

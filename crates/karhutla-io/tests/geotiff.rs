@@ -109,3 +109,21 @@ fn rejects_other_crs_and_types() {
         assert!(matches!(e, IoError::Raster { .. }), "{e}");
     }
 }
+
+#[test]
+fn palette_rasters_say_how_to_convert() {
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("palette.tif");
+    let mut enc = TiffEncoder::new(std::fs::File::create(&path).unwrap()).unwrap();
+    let mut img = enc.new_image::<colortype::Gray8>(1, 1).unwrap();
+    img.encoder()
+        .write_tag(Tag::PhotometricInterpretation, 3u16)
+        .unwrap();
+    img.write_data(&[10u8]).unwrap();
+    let e = visit_window(&path, WINDOW, &mut |_, _, _| {})
+        .unwrap_err()
+        .to_string();
+    assert!(
+        e.contains("colour palette") && e.contains("gdal_translate"),
+        "{e}"
+    );
+}
