@@ -38,6 +38,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "karhutla-events"
+version = "0.1.0"
+dependencies = [
+ "karhutla-core",
+ "serde",
+]
+
+[[package]]
 name = "karhutla-io"
 version = "0.1.0"
 dependencies = [
