@@ -1,0 +1,72 @@
+{
+  "features": [
+    {
+      "geometry": {
+        "coordinates": [
+          113.90366666666667,
+          -2.204333333333333
+        ],
+        "type": "Point"
+      },
+      "properties": {
+        "daily": [
+          {
+            "bearing_deg": null,
+            "day": 18154,
+            "distance_m": null,
+            "lat": -2.202,
+            "lon": 113.9015
+          },
+          {
+            "bearing_deg": 137.14239212715017,
+            "day": 18156,
+            "distance_m": 1061.8249964644767,
+            "lat": -2.209,
+            "lon": 113.908
+          }
+        ],
+        "detections": 3,
+        "event_id": "201909150612--220000-11390000-N",
+        "first_utc": "2019-09-15T06:12Z",
+        "footprint_area_ha": 56.25,
+        "frp_max_mw": 12.1,
+        "frp_total_mw": 24.3,
+        "landcover_pct": {},
+        "last_utc": "2019-09-17T06:00Z",
+        "peat_pct": null
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          104.8,
+          -3.31
+        ],
+        "type": "Point"
+      },
+      "properties": {
+        "daily": [
+          {
+            "bearing_deg": null,
+            "day": 18159,
+            "distance_m": null,
+            "lat": -3.31,
+            "lon": 104.8
+          }
+        ],
+        "detections": 1,
+        "event_id": "201909200630--331000-10480000-N",
+        "first_utc": "2019-09-20T06:30Z",
+        "footprint_area_ha": 14.0625,
+        "frp_max_mw": 3.3,
+        "frp_total_mw": 3.3,
+        "landcover_pct": {},
+        "last_utc": "2019-09-20T06:30Z",
+        "peat_pct": null
+      },
+      "type": "Feature"
+    }
+  ],
+  "type": "FeatureCollection"
+}

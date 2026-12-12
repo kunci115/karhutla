@@ -1,0 +1,33 @@
+//! File readers and writers for karhutla.
+mod firms;
+mod geotiff;
+mod write;
+
+pub use firms::read_firms;
+pub use geotiff::{visit_window, Raster};
+pub use write::{write_catalog, InputHash, Manifest};
+
+/// Errors carry the file name only, never the full path.
+#[derive(Debug, thiserror::Error)]
+pub enum IoError {
+    #[error("{path}: {message}")]
+    Io { path: String, message: String },
+    #[error("{path}: missing column `{column}`")]
+    MissingColumn { path: String, column: String },
+    #[error("{path}: line {line}, column `{column}`: {message}")]
+    Row {
+        path: String,
+        line: u64,
+        column: String,
+        message: String,
+    },
+    #[error("{path}: {message}")]
+    Raster { path: String, message: String },
+}
+
+pub(crate) fn file_name(path: &std::path::Path) -> String {
+    path.file_name()
+        .unwrap_or(path.as_os_str())
+        .to_string_lossy()
+        .into_owned()
+}

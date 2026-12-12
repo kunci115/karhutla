@@ -1,0 +1,10 @@
+[package]
+name = "karhutla-core"
+description = "Core types and geometry for karhutla"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+libm = "0.2"

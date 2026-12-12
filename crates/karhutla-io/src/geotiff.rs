@@ -1,0 +1,224 @@
+//! Single-band u8 GeoTIFF in EPSG:4326, read chunk by chunk.
+use crate::{file_name, IoError};
+use karhutla_core::{BBox, CellSampler};
+use std::fs::File;
+use std::io::BufReader;
+use std::ops::Range;
+use std::path::Path;
+use tiff::decoder::{Decoder, DecodingResult, Limits};
+use tiff::tags::Tag;
+use tiff::ColorType;
+
+struct Image {
+    decoder: Decoder<BufReader<File>>,
+    width: u32,
+    height: u32,
+    /// Longitude of the left edge and latitude of the top edge.
+    origin: (f64, f64),
+    /// Degrees per pixel, both positive.
+    scale: (f64, f64),
+    nodata: Option<u8>,
+    name: String,
+}
+
+impl Image {
+    fn open(path: &Path) -> Result<Self, IoError> {
+        let name = file_name(path);
+        let fail = |message: String| IoError::Raster {
+            path: name.clone(),
+            message,
+        };
+        let file = File::open(path).map_err(|e| IoError::Io {
+            path: name.clone(),
+            message: e.to_string(),
+        })?;
+        // The tile offset table of a national 20 m raster exceeds the default limit.
+        let mut decoder = Decoder::new(BufReader::new(file))
+            .map_err(|e| fail(e.to_string()))?
+            .with_limits(Limits::unlimited());
+        let (width, height) = decoder.dimensions().map_err(|e| fail(e.to_string()))?;
+        // Tag 262 value 3 is a colour palette, which the decoder cannot read.
+        if decoder.get_tag_u32(Tag::PhotometricInterpretation).ok() == Some(3) {
+            return Err(fail(
+                "colour palette rasters are not supported; remove the palette first: \
+                 gdal_calc.py -A in.tif --calc=A --type=Byte --outfile=out.tif \
+                 (or gdal_translate through a VRT without its ColorTable)"
+                    .into(),
+            ));
+        }
+        let color = decoder.colortype().map_err(|e| fail(e.to_string()))?;
+        if color != ColorType::Gray(8) {
+            return Err(fail(format!("expected one 8-bit band, found {color:?}")));
+        }
+        let scale = decoder
+            .get_tag_f64_vec(Tag::ModelPixelScaleTag)
+            .map_err(|_| fail("no pixel scale; rotated rasters are not supported".into()))?;
+        let tie = decoder
+            .get_tag_f64_vec(Tag::ModelTiepointTag)
+            .map_err(|_| fail("no tie point".into()))?;
+        let keys = decoder
+            .get_tag_u16_vec(Tag::GeoKeyDirectoryTag)
+            .map_err(|_| fail("no GeoKey directory".into()))?;
+        let epsg = keys
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .skip(1)
+            .find(|k| k[0] == 2048)
+            .map(|k| k[3]);
+        if epsg != Some(4326) {
+            return Err(fail(format!("expected EPSG:4326, found {epsg:?}")));
+        }
+        if scale.len() < 2 || tie.len() < 6 || !(scale[0] > 0.0 && scale[1] > 0.0) {
+            return Err(fail("invalid georeference".into()));
+        }
+        let origin = (tie[3] - tie[0] * scale[0], tie[4] + tie[1] * scale[1]);
+        let nodata = decoder
+            .get_tag_ascii_string(Tag::GdalNodata)
+            .ok()
+            .and_then(|s| s.trim_end_matches('\0').trim().parse().ok());
+        Ok(Self {
+            decoder,
+            width,
+            height,
+            origin,
+            scale: (scale[0], scale[1]),
+            nodata,
+            name,
+        })
+    }
+
+    /// Columns and rows whose pixel centres lie inside `bbox`.
+    fn window(&self, bbox: BBox) -> (Range<u32>, Range<u32>) {
+        let span = |from: f64, to: f64, size: u32| {
+            let start = (from - 0.5).ceil().clamp(0.0, f64::from(size)) as u32;
+            let end = ((to - 0.5).floor() + 1.0).clamp(0.0, f64::from(size)) as u32;
+            start..end.max(start)
+        };
+        let cols = span(
+            (bbox.west - self.origin.0) / self.scale.0,
+            (bbox.east - self.origin.0) / self.scale.0,
+            self.width,
+        );
+        let rows = span(
+            (self.origin.1 - bbox.north) / self.scale.1,
+            (self.origin.1 - bbox.south) / self.scale.1,
+            self.height,
+        );
+        (cols, rows)
+    }
+
+    /// Call `f(row, first_col, values)` for every row piece inside the window,
+    /// decoding only the chunks that intersect it.
+    fn pieces(
+        &mut self,
+        cols: &Range<u32>,
+        rows: &Range<u32>,
+        mut f: impl FnMut(u32, u32, &[u8]),
+    ) -> Result<(), IoError> {
+        if cols.is_empty() || rows.is_empty() {
+            return Ok(());
+        }
+        let (cw, ch) = self.decoder.chunk_dimensions();
+        let across = self.width.div_ceil(cw);
+        for cy in rows.start / ch..=(rows.end - 1) / ch {
+            for cx in cols.start / cw..=(cols.end - 1) / cw {
+                let index = cy * across + cx;
+                let (dw, dh) = self.decoder.chunk_data_dimensions(index);
+                let data = match self.decoder.read_chunk(index) {
+                    Ok(DecodingResult::U8(v)) if v.len() >= dw as usize * dh as usize => v,
+                    Ok(_) => {
+                        return Err(IoError::Raster {
+                            path: self.name.clone(),
+                            message: "unexpected chunk".into(),
+                        })
+                    }
+                    Err(e) => {
+                        return Err(IoError::Raster {
+                            path: self.name.clone(),
+                            message: e.to_string(),
+                        })
+                    }
+                };
+                let (x0, y0) = (cx * cw, cy * ch);
+                let (from, to) = (cols.start.max(x0), cols.end.min(x0 + dw));
+                for row in rows.start.max(y0)..rows.end.min(y0 + dh) {
+                    let at = ((row - y0) * dw + (from - x0)) as usize;
+                    f(row, from, &data[at..at + (to - from) as usize]);
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Call `f(lat, lon, value)` for each pixel centre inside `bbox`.
+/// Pixels are visited chunk by chunk, so the order follows the file layout.
+pub fn visit_window(
+    path: &Path,
+    bbox: BBox,
+    f: &mut dyn FnMut(f64, f64, u8),
+) -> Result<(), IoError> {
+    let mut image = Image::open(path)?;
+    let (cols, rows) = image.window(bbox);
+    let (origin, scale) = (image.origin, image.scale);
+    image.pieces(&cols, &rows, |row, first, values| {
+        let lat = origin.1 - (f64::from(row) + 0.5) * scale.1;
+        for (col, &v) in (first..).zip(values) {
+            f(lat, origin.0 + (f64::from(col) + 0.5) * scale.0, v);
+        }
+    })
+}
+
+/// A window of a categorical raster held in memory.
+pub struct Raster {
+    origin: (f64, f64),
+    scale: (f64, f64),
+    cols: Range<u32>,
+    rows: Range<u32>,
+    data: Vec<u8>,
+    nodata: Option<u8>,
+}
+
+impl Raster {
+    pub fn read_window(path: &Path, bbox: BBox) -> Result<Self, IoError> {
+        let mut image = Image::open(path)?;
+        // One pixel of margin so points on the window edge still sample.
+        let (mx, my) = image.scale;
+        let (cols, rows) = image.window(BBox {
+            west: bbox.west - mx,
+            south: bbox.south - my,
+            east: bbox.east + mx,
+            north: bbox.north + my,
+        });
+        let width = cols.len();
+        let mut data = vec![0u8; width * rows.len()];
+        image.pieces(&cols, &rows, |row, first, values| {
+            let at = (row - rows.start) as usize * width + (first - cols.start) as usize;
+            data[at..at + values.len()].copy_from_slice(values);
+        })?;
+        Ok(Self {
+            origin: image.origin,
+            scale: image.scale,
+            cols,
+            rows,
+            data,
+            nodata: image.nodata,
+        })
+    }
+}
+
+impl CellSampler for Raster {
+    fn sample(&self, lat: f64, lon: f64) -> Option<u8> {
+        let col = ((lon - self.origin.0) / self.scale.0).floor();
+        let row = ((self.origin.1 - lat) / self.scale.1).floor();
+        let inside = |v: f64, r: &Range<u32>| v >= f64::from(r.start) && v < f64::from(r.end);
+        if !inside(col, &self.cols) || !inside(row, &self.rows) {
+            return None;
+        }
+        let at = (row as u32 - self.rows.start) as usize * self.cols.len()
+            + (col as u32 - self.cols.start) as usize;
+        let v = self.data[at];
+        (self.nodata != Some(v)).then_some(v)
+    }
+}

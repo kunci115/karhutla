@@ -1,0 +1,19 @@
+[package]
+name = "karhutla-validate"
+description = "Compare fire events with reference data"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+karhutla-core = { path = "../karhutla-core", version = "0.1.0" }
+karhutla-io = { path = "../karhutla-io", version = "0.1.0" }
+karhutla-events = { path = "../karhutla-events", version = "0.1.0" }
+csv = "1"
+serde_json = "1"
+libm = "0.2"
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+[dev-dependencies]
+tiff = "0.11"

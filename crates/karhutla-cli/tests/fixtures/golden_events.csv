@@ -1,0 +1,3 @@
+event_id,first_utc,last_utc,detections,centroid_lat,centroid_lon,west,south,east,north,footprint_area_ha,frp_total_mw,frp_max_mw,peat_pct,landcover_pct
+201909150612--220000-11390000-N,2019-09-15T06:12Z,2019-09-17T06:00Z,3,-2.204333333333333,113.90366666666667,113.9,-2.209,113.908,-2.2,56.25,24.3,12.1,,
+201909200630--331000-10480000-N,2019-09-20T06:30Z,2019-09-20T06:30Z,1,-3.31,104.8,104.8,-3.31,104.8,-3.31,14.0625,3.3,3.3,,
