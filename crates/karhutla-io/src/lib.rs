@@ -1,7 +1,9 @@
 //! File readers and writers for karhutla.
 mod firms;
+mod write;
 
 pub use firms::read_firms;
+pub use write::{write_catalog, InputHash, Manifest};
 
 /// Errors carry the file name only, never the full path.
 #[derive(Debug, thiserror::Error)]

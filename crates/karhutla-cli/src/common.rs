@@ -1,0 +1,134 @@
+//! Arguments and loading shared by all commands.
+use clap::Args;
+use karhutla_core::{BBox, Detection, FilterReport};
+use karhutla_events::{filter, FilterConfig, SpaceTimeLinker};
+use karhutla_io::{read_firms, InputHash};
+use sha2::{Digest, Sha256};
+use std::path::PathBuf;
+
+pub type CliError = Box<dyn std::error::Error>;
+
+#[derive(Args)]
+pub struct InputArgs {
+    /// FIRMS VIIRS CSV file; repeat for several.
+    #[arg(long, required = true)]
+    pub input: Vec<PathBuf>,
+    /// Output directory.
+    #[arg(long)]
+    pub out: PathBuf,
+    /// Keep only detections inside west,south,east,north (degrees).
+    #[arg(long, value_parser = parse_bbox, allow_hyphen_values = true)]
+    pub bbox: Option<BBox>,
+    /// Keep low-confidence detections.
+    #[arg(long)]
+    pub keep_low_confidence: bool,
+    /// Number of threads; the result does not depend on it.
+    #[arg(long)]
+    pub threads: Option<usize>,
+}
+
+#[derive(Args)]
+pub struct LinkArgs {
+    /// Linking distance in metres.
+    #[arg(long, default_value_t = 1000.0, value_parser = parse_radius)]
+    pub radius_m: f64,
+    /// Longest time between linked detections, in days.
+    #[arg(long, default_value_t = 5, value_parser = clap::value_parser!(i64).range(0..=365))]
+    pub gap_days: i64,
+}
+
+impl LinkArgs {
+    pub fn linker(&self) -> SpaceTimeLinker {
+        SpaceTimeLinker {
+            radius_m: self.radius_m,
+            max_gap_minutes: self.gap_days * 1440,
+        }
+    }
+}
+
+pub struct Loaded {
+    pub detections: Vec<Detection>,
+    pub report: FilterReport,
+    pub filter_config: FilterConfig,
+    pub inputs: Vec<InputHash>,
+}
+
+impl InputArgs {
+    pub fn init_threads(&self) -> Result<(), CliError> {
+        if let Some(n) = self.threads {
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(n)
+                .build_global()?;
+        }
+        Ok(())
+    }
+
+    pub fn load(&self) -> Result<Loaded, CliError> {
+        let mut all = Vec::new();
+        let mut inputs = Vec::new();
+        for path in &self.input {
+            all.extend(read_firms(path)?);
+            let bytes = std::fs::read(path)?;
+            inputs.push(InputHash {
+                file_name: path
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
+                sha256: Sha256::digest(&bytes)
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect(),
+            });
+        }
+        inputs.sort_by(|a, b| (&a.sha256, &a.file_name).cmp(&(&b.sha256, &b.file_name)));
+        let filter_config = FilterConfig {
+            drop_low_confidence: !self.keep_low_confidence,
+            bbox: self.bbox,
+            ..Default::default()
+        };
+        let (detections, report) = filter(all, &filter_config);
+        Ok(Loaded {
+            detections,
+            report,
+            filter_config,
+            inputs,
+        })
+    }
+}
+
+pub fn parse_bbox(s: &str) -> Result<BBox, String> {
+    let v: Vec<f64> = s
+        .split(',')
+        .map(|p| {
+            p.trim()
+                .parse::<f64>()
+                .map_err(|_| format!("`{p}` is not a number"))
+        })
+        .collect::<Result<_, _>>()?;
+    match v[..] {
+        [west, south, east, north]
+            if west < east
+                && south < north
+                && (-180.0..=180.0).contains(&west)
+                && (-180.0..=180.0).contains(&east)
+                && (-90.0..=90.0).contains(&south)
+                && (-90.0..=90.0).contains(&north) =>
+        {
+            Ok(BBox {
+                west,
+                south,
+                east,
+                north,
+            })
+        }
+        _ => Err("expected west,south,east,north in degrees".into()),
+    }
+}
+
+fn parse_radius(s: &str) -> Result<f64, String> {
+    s.parse::<f64>()
+        .ok()
+        .filter(|r| r.is_finite() && *r > 0.0 && *r <= 100_000.0)
+        .ok_or_else(|| "expected metres between 0 and 100000".into())
+}

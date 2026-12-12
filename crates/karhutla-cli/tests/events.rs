@@ -1,0 +1,136 @@
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+const HEADER: &str =
+    "latitude,longitude,scan,track,acq_date,acq_time,satellite,confidence,frp,daynight,type";
+const FILES: [&str; 4] = [
+    "events.csv",
+    "detections.csv",
+    "events.geojson",
+    "manifest.json",
+];
+
+fn dir(name: &str) -> PathBuf {
+    let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn rows() -> Vec<String> {
+    (0..400)
+        .map(|i| {
+            format!(
+                "-2.{:05},113.{:05},0.39,0.36,2019-09-{:02},0612,N,n,{}.5,D,0",
+                (i * 7919) % 20000,
+                (i * 104_729) % 20000,
+                1 + i % 28,
+                i % 9
+            )
+        })
+        .collect()
+}
+
+fn write_input(folder: &Path, rows: &[String]) -> PathBuf {
+    let path = folder.join("in.csv");
+    let mut text = format!("{HEADER}\n");
+    for r in rows {
+        text.push_str(r);
+        text.push('\n');
+    }
+    std::fs::write(&path, text).unwrap();
+    path
+}
+
+fn events(input: &Path, out: &Path, extra: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_karhutla"))
+        .arg("events")
+        .arg("--input")
+        .arg(input)
+        .arg("--out")
+        .arg(out)
+        .args(extra)
+        .output()
+        .unwrap()
+}
+
+fn read(out: &Path, file: &str) -> String {
+    std::fs::read_to_string(out.join(file)).unwrap()
+}
+
+#[test]
+fn same_bytes_across_threads_and_row_order() {
+    let d = dir("determinism");
+    let input = write_input(&d, &rows());
+    let shuffled_dir = d.join("shuffled");
+    std::fs::create_dir_all(&shuffled_dir).unwrap();
+    let mut reversed = rows();
+    reversed.reverse();
+    let shuffled = write_input(&shuffled_dir, &reversed);
+
+    for (input, out, threads) in [
+        (&input, "a", "1"),
+        (&input, "b", "8"),
+        (&shuffled, "c", "8"),
+    ] {
+        let o = events(input, &d.join(out), &["--threads", threads]);
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    }
+    for f in FILES {
+        assert_eq!(read(&d.join("a"), f), read(&d.join("b"), f), "{f}");
+    }
+    for f in &FILES[..3] {
+        assert_eq!(read(&d.join("a"), f), read(&d.join("c"), f), "{f}");
+    }
+    let manifest = |out: &str| {
+        let mut m: serde_json::Value =
+            serde_json::from_str(&read(&d.join(out), "manifest.json")).unwrap();
+        m["inputs"][0].as_object_mut().unwrap().remove("sha256");
+        m
+    };
+    assert_eq!(manifest("a"), manifest("c"));
+    assert!(!read(&d.join("a"), "manifest.json").contains(d.to_str().unwrap()));
+    assert!(read(&d.join("a"), "events.csv").lines().count() > 2);
+    assert!(read(&d.join("a"), "events.csv").starts_with(
+        "event_id,first_utc,last_utc,detections,centroid_lat,centroid_lon,west,south,east,north,footprint_area_ha,frp_total_mw,frp_max_mw,peat_pct,landcover_pct\n"
+    ));
+    serde_json::from_str::<serde_json::Value>(&read(&d.join("a"), "events.geojson")).unwrap();
+}
+
+#[test]
+fn header_only_input_succeeds() {
+    let d = dir("empty");
+    let o = events(&write_input(&d, &[]), &d.join("out"), &[]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(read(&d.join("out"), "events.csv").lines().count(), 1);
+    let geo: serde_json::Value =
+        serde_json::from_str(&read(&d.join("out"), "events.geojson")).unwrap();
+    assert_eq!(geo["features"].as_array().unwrap().len(), 0);
+}
+
+#[test]
+fn bad_row_exits_2_with_line() {
+    let d = dir("bad");
+    let bad = vec!["99,113,0.39,0.36,2019-09-01,0612,N,n,1,D,0".to_string()];
+    let o = events(&write_input(&d, &bad), &d.join("out"), &[]);
+    assert_eq!(o.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(
+        err.contains("in.csv") && err.contains("line 2") && err.contains("latitude"),
+        "{err}"
+    );
+}
+
+#[test]
+fn invalid_options_exit_2() {
+    let d = dir("opts");
+    let input = write_input(&d, &[]);
+    for args in [
+        ["--bbox", "1,2,3"],
+        ["--radius-m", "-5"],
+        ["--gap-days", "-1"],
+    ] {
+        let o = events(&input, &d.join("out"), &args);
+        assert_eq!(o.status.code(), Some(2), "{args:?}");
+    }
+}

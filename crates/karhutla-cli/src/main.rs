@@ -1,0 +1,68 @@
+mod common;
+
+use clap::{Parser, Subcommand};
+use common::{CliError, InputArgs, LinkArgs};
+use karhutla_events::track;
+use karhutla_io::{write_catalog, Manifest};
+use serde_json::json;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+#[derive(Parser)]
+#[command(
+    name = "karhutla",
+    version,
+    about = "Fire events from satellite hotspots"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Build a fire-event catalog from FIRMS VIIRS CSV files.
+    Events {
+        #[command(flatten)]
+        input: InputArgs,
+        #[command(flatten)]
+        link: LinkArgs,
+    },
+}
+
+fn run_events(input: &InputArgs, link: &LinkArgs) -> Result<(), CliError> {
+    let loaded = input.load()?;
+    let linker = link.linker();
+    let catalog = track(&loaded.detections, &linker);
+    let manifest = Manifest {
+        library_version: env!("CARGO_PKG_VERSION").to_string(),
+        config: json!({"filter": loaded.filter_config, "linker": linker}),
+        inputs: loaded.inputs,
+        filter: loaded.report,
+    };
+    write_catalog(&input.out, &catalog, &manifest)?;
+    let out: &PathBuf = &input.out;
+    println!(
+        "{} detections kept of {}, {} events written to {}",
+        manifest.filter.kept,
+        manifest.filter.input,
+        catalog.events.len(),
+        out.display()
+    );
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    let result = match Cli::parse().command {
+        Command::Events { input, link } => input
+            .init_threads()
+            .and_then(|()| run_events(&input, &link)),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::from(2)
+        }
+    }
+}
