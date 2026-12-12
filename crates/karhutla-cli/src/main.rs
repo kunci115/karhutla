@@ -1,5 +1,6 @@
 mod calibrate;
 mod common;
+mod validate;
 
 use clap::{Parser, Subcommand};
 use common::{annotate_from, CliError, InputArgs, LinkArgs};
@@ -37,6 +38,15 @@ enum Command {
         #[arg(long)]
         reference: PathBuf,
     },
+    /// Compare events and footprints with reference data.
+    Validate {
+        #[command(flatten)]
+        input: InputArgs,
+        #[command(flatten)]
+        link: LinkArgs,
+        #[command(flatten)]
+        against: validate::Against,
+    },
 }
 
 fn run_events(input: &InputArgs, link: &LinkArgs) -> Result<(), CliError> {
@@ -70,6 +80,13 @@ fn main() -> ExitCode {
         Command::Calibrate { input, reference } => input
             .init_threads()
             .and_then(|()| calibrate::run(&input, &reference)),
+        Command::Validate {
+            input,
+            link,
+            against,
+        } => input
+            .init_threads()
+            .and_then(|()| validate::run(&input, &link, &against)),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

@@ -194,3 +194,63 @@ fn calibrate_writes_the_sweep_table() {
     ));
     assert!(String::from_utf8_lossy(&o.stdout).contains("best: radius"));
 }
+
+#[test]
+fn validate_writes_identical_reports() {
+    use tiff::encoder::{colortype, TiffEncoder};
+    use tiff::tags::Tag;
+    let d = dir("validate");
+    let input = write_input(&d, &rows()[..50]);
+    let reference = d.join("ref.csv");
+    std::fs::write(
+        &reference,
+        "lat,lon,date,event_id\n-2.00000,113.00000,2019-09-01,1\n",
+    )
+    .unwrap();
+    let points = d.join("points.csv");
+    std::fs::write(&points, "lat,lon,burned\n-2.0,113.0,1\n-2.19,113.19,0\n").unwrap();
+    let tif = d.join("burned.tif");
+    let mut enc = TiffEncoder::new(std::fs::File::create(&tif).unwrap()).unwrap();
+    let mut img = enc.new_image::<colortype::Gray8>(100, 100).unwrap();
+    let tags = img.encoder();
+    tags.write_tag(Tag::ModelPixelScaleTag, &[0.003f64, 0.003, 0.0][..])
+        .unwrap();
+    tags.write_tag(
+        Tag::ModelTiepointTag,
+        &[0.0f64, 0.0, 0.0, 112.95, -1.95, 0.0][..],
+    )
+    .unwrap();
+    tags.write_tag(
+        Tag::GeoKeyDirectoryTag,
+        &[1u16, 1, 0, 1, 2048, 0, 1, 4326][..],
+    )
+    .unwrap();
+    img.write_data(&vec![1u8; 10_000]).unwrap();
+    for out in ["a", "b"] {
+        let o = Command::new(env!("CARGO_BIN_EXE_karhutla"))
+            .arg("validate")
+            .arg("--input")
+            .arg(&input)
+            .arg("--reference")
+            .arg(&reference)
+            .arg("--points")
+            .arg(&points)
+            .arg("--burned")
+            .arg(&tif)
+            .args(["--bbox", "112.99,-2.21,113.21,-1.99"])
+            .arg("--out")
+            .arg(d.join(out))
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    }
+    for f in ["report.json", "report.md"] {
+        assert_eq!(read(&d.join("a"), f), read(&d.join("b"), f), "{f}");
+    }
+    let r: serde_json::Value = serde_json::from_str(&read(&d.join("a"), "report.json")).unwrap();
+    assert!(r["spatial"]["tp_ha"].as_f64().unwrap() > 0.0);
+    assert!(r["segmentation"]["baseline_singleton"]["f1"].is_number());
+    assert_eq!(r["points"]["burned_total"], 1);
+    let md = read(&d.join("a"), "report.md");
+    assert!(md.contains("not burned area") && md.contains("cross-check, not an accuracy estimate"));
+}

@@ -326,8 +326,11 @@ dependencies = [
  "karhutla-core",
  "karhutla-events",
  "karhutla-io",
+ "libm",
  "serde",
+ "serde_json",
  "thiserror",
+ "tiff",
 ]
 
 [[package]]
