@@ -10,8 +10,8 @@ for year in 2019 2023; do
             --burned "data/burned/IDN_BurnedAreaAnnual_${year}_TTM.tif" \
             --bbox "${box#*:}" --peat data/peat/peat_indonesia.tif \
             --out "data/out/val_${name}_${year}"
-        # The reference points are for 2019 only.
-        [ "$year" = 2019 ] && set -- "$@" --points data/gaveau/points.csv
+        # The reference points are for 2019 only and are optional.
+        [ "$year" = 2019 ] && [ -f data/gaveau/points.csv ] && set -- "$@" --points data/gaveau/points.csv
         "$K" validate "$@"
     done
 done

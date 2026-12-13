@@ -7,3 +7,7 @@ __pycache__/
 *.pyc
 .env
 .env.*
+
+# local research tooling, not part of the library
+*.py
+scripts/run_calibration.sh
