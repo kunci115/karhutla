@@ -121,7 +121,10 @@ South Sumatra box, 2019:
 - All of Indonesia 2019 (874,926 rows) takes 2.6 s and about 1.4 GB of memory.
 - The reader's 2021 national burned total is 112,862 ha against 112,350 ha
   published with the maps (0.5 % apart, using an approximate pixel area).
-- Linux has not been tested yet: CI exists but the repository has not been pushed.
+- CI runs format, lint and tests on macOS and Linux, and passes on both. The
+  real-data runs above were made on macOS only.
+- The helper scripts that built the firedpy reference are not in this
+  repository; [data.md](data.md) describes the inputs.
 
 ## Caveats
 
