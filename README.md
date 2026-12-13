@@ -36,9 +36,11 @@ EPSG:4326. See [docs/data.md](docs/data.md) for where the data comes from.
 
 ## Limits
 
-- **Event grouping is not calibrated.** The 1 km / 5 day default has not been
-  checked against reference events, and event counts and sizes change a lot
-  with it. See [docs/validation-v0.1.md](docs/validation-v0.1.md).
+- **Event grouping depends on what you compare it with.** Against MCD64A1 events
+  (firedpy, 5 pixels / 11 days), 2 km / 10 days agrees far better than the
+  1 km / 5 day default; against tighter reference settings the default does
+  better. Event counts and sizes change a lot with these values. See
+  [docs/validation-v0.1.md](docs/validation-v0.1.md).
 - The footprint is the area covered by hotspot detections. **It is not burned
   area.** Swath orientation is ignored.
 - Clouds, smoke and smouldering peat fires can be missed by the satellite.
