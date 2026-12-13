@@ -1,19 +1,46 @@
-# karhutla
+<p align="center">
+  <img src="docs/assets/logo.svg" alt="karhutla: fire events from satellite hotspots, in pure Rust" width="720">
+</p>
 
-Fire events from satellite hotspots, in pure Rust. *Karhutla* is the Indonesian
-term for forest and land fires.
+<p align="center">
+  <a href="https://github.com/kunci115/karhutla/actions/workflows/ci.yml"><img src="https://github.com/kunci115/karhutla/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <img src="https://img.shields.io/badge/rust-stable-orange" alt="Rust stable">
+  <img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue" alt="MIT or Apache-2.0">
+  <img src="https://img.shields.io/badge/status-v0.1-yellow" alt="v0.1">
+</p>
 
-Given FIRMS VIIRS 375 m CSV files, it filters detections, groups them into fire
-events and compares the result with reference data. The same input and
-configuration give the same bytes at any thread count and row order.
+*Karhutla* (**ke**ba**kar**an **hut**an dan **la**han) is the Indonesian term for
+forest and land fires. This library turns satellite fire detections into fire
+events, and checks them against reference data.
+
+```mermaid
+flowchart LR
+    A["FIRMS VIIRS 375 m<br/>hotspot CSV"] --> B["filter"]
+    B --> C["group in<br/>space and time"]
+    C --> D["events.csv<br/>events.geojson"]
+    D --> E["validate and<br/>calibrate"]
+    R["burned-area map,<br/>reference events"] --> E
+```
+
+## Features
+
+- **Event catalog** from hotspots, with optional peat and land-cover attributes.
+- **Calibration** of the linking radius and time gap against reference events.
+- **Validation** against a burned-area map and labelled points.
+- **Deterministic:** the same input and configuration give the same bytes at any
+  thread count and row order.
+- **Pure Rust** library and CLI, with no system GIS libraries to install.
 
 ## Install
 
 ```sh
-cargo install --path crates/karhutla-cli
+cargo install --git https://github.com/kunci115/karhutla karhutla-cli
 ```
 
 ## Use
+
+Download VIIRS 375 m detections as CSV from
+[NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/download/), then:
 
 ```sh
 # Event catalog: events.csv, detections.csv, events.geojson, manifest.json
@@ -34,25 +61,50 @@ Reference events are `lat,lon,date,event_id`, one row per burned pixel.
 Points are `lat,lon,burned` (0 or 1). Rasters are single-band 8-bit GeoTIFF in
 EPSG:4326. See [docs/data.md](docs/data.md) for where the data comes from.
 
+## Tested on Indonesian fires
+
+Event grouping was compared with MCD64A1 events (firedpy, 5 pixels / 11 days).
+Parameters were chosen on 2019 and tested on 2023. Scores are pairwise F1,
+where 1 means identical grouping.
+
+| 2023 test | 2 km / 10 days | 1 km / 5 days (default) |
+|---|---|---|
+| Central Kalimantan | **0.84** | 0.61 |
+| South Sumatra | **0.70** | 0.57 |
+
+This is agreement between two algorithms, not field truth, and the ranking
+changes with the reference settings. Details are in
+[docs/validation-v0.1.md](docs/validation-v0.1.md).
+
 ## Limits
 
-- **Event grouping depends on what you compare it with.** Against MCD64A1 events
-  (firedpy, 5 pixels / 11 days), 2 km / 10 days agrees far better than the
-  1 km / 5 day default; against tighter reference settings the default does
-  better. Event counts and sizes change a lot with these values. See
-  [docs/validation-v0.1.md](docs/validation-v0.1.md).
+- **Event grouping depends on what you compare it with.** Against tighter
+  reference settings the 1 km / 5 day default does better than 2 km / 10 days.
+  Event counts and sizes change a lot with these values.
 - The footprint is the area covered by hotspot detections. **It is not burned
   area.** Swath orientation is ignored.
 - Clouds, smoke and smouldering peat fires can be missed by the satellite.
 - Grouping is space-time connectivity, so in severe haze seasons a chain of
   detections can merge separate fires. Check the largest event.
-- MODIS files are not supported yet.
+- MODIS hotspot files are not supported yet.
+
+## Roadmap
+
+- [x] **Events:** fire-event tracking from satellite hotspots (v0.1)
+- [ ] **Hazard:** empirical probability of fire (v0.2)
+- [ ] **Spread:** physical fire spread (v0.3)
+- [ ] **Loss:** loss engine for catastrophe risk
 
 ## Crates
 
-`karhutla-core` (types, geometry) · `karhutla-io` · `karhutla-events` ·
-`karhutla-validate` · `karhutla-cli`
+| Crate | Contents |
+|---|---|
+| `karhutla-core` | types and geometry |
+| `karhutla-io` | readers and writers |
+| `karhutla-events` | event grouping |
+| `karhutla-validate` | validation and calibration metrics |
+| `karhutla-cli` | the `karhutla` command |
 
 ## License
 
-MIT or Apache-2.0, at your option.
+[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
