@@ -416,6 +416,7 @@ dependencies = [
  "csv",
  "karhutla-core",
  "karhutla-events",
+ "karhutla-hazard",
  "karhutla-io",
  "karhutla-validate",
  "rayon",

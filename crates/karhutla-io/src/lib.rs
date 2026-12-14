@@ -4,7 +4,7 @@ mod geotiff;
 mod write;
 
 pub use firms::read_firms;
-pub use geotiff::{visit_window, Raster};
+pub use geotiff::{visit_window, FloatRaster, Raster};
 pub use write::{write_catalog, InputHash, Manifest};
 
 /// Errors carry the file name only, never the full path.

@@ -1,4 +1,4 @@
-//! Single-band u8 GeoTIFF in EPSG:4326, read chunk by chunk.
+//! Single-band GeoTIFF in EPSG:4326 (8-bit or 32-bit float), read chunk by chunk.
 use crate::{file_name, IoError};
 use karhutla_core::{BBox, CellSampler};
 use std::fs::File;
@@ -8,6 +8,32 @@ use std::path::Path;
 use tiff::decoder::{Decoder, DecodingResult, Limits};
 use tiff::tags::Tag;
 use tiff::ColorType;
+
+/// A sample type the reader can decode.
+trait Pixel: Copy + Default {
+    const COLOR: ColorType;
+    fn take(result: DecodingResult) -> Option<Vec<Self>>;
+}
+
+impl Pixel for u8 {
+    const COLOR: ColorType = ColorType::Gray(8);
+    fn take(result: DecodingResult) -> Option<Vec<Self>> {
+        match result {
+            DecodingResult::U8(v) => Some(v),
+            _ => None,
+        }
+    }
+}
+
+impl Pixel for f32 {
+    const COLOR: ColorType = ColorType::Gray(32);
+    fn take(result: DecodingResult) -> Option<Vec<Self>> {
+        match result {
+            DecodingResult::F32(v) => Some(v),
+            _ => None,
+        }
+    }
+}
 
 struct Image {
     decoder: Decoder<BufReader<File>>,
@@ -22,7 +48,7 @@ struct Image {
 }
 
 impl Image {
-    fn open(path: &Path) -> Result<Self, IoError> {
+    fn open(path: &Path, expected: ColorType) -> Result<Self, IoError> {
         let name = file_name(path);
         let fail = |message: String| IoError::Raster {
             path: name.clone(),
@@ -47,8 +73,10 @@ impl Image {
             ));
         }
         let color = decoder.colortype().map_err(|e| fail(e.to_string()))?;
-        if color != ColorType::Gray(8) {
-            return Err(fail(format!("expected one 8-bit band, found {color:?}")));
+        if color != expected {
+            return Err(fail(format!(
+                "expected one band of {expected:?}, found {color:?}"
+            )));
         }
         let scale = decoder
             .get_tag_f64_vec(Tag::ModelPixelScaleTag)
@@ -110,11 +138,11 @@ impl Image {
 
     /// Call `f(row, first_col, values)` for every row piece inside the window,
     /// decoding only the chunks that intersect it.
-    fn pieces(
+    fn pieces<T: Pixel>(
         &mut self,
         cols: &Range<u32>,
         rows: &Range<u32>,
-        mut f: impl FnMut(u32, u32, &[u8]),
+        mut f: impl FnMut(u32, u32, &[T]),
     ) -> Result<(), IoError> {
         if cols.is_empty() || rows.is_empty() {
             return Ok(());
@@ -125,21 +153,19 @@ impl Image {
             for cx in cols.start / cw..=(cols.end - 1) / cw {
                 let index = cy * across + cx;
                 let (dw, dh) = self.decoder.chunk_data_dimensions(index);
-                let data = match self.decoder.read_chunk(index) {
-                    Ok(DecodingResult::U8(v)) if v.len() >= dw as usize * dh as usize => v,
-                    Ok(_) => {
-                        return Err(IoError::Raster {
-                            path: self.name.clone(),
-                            message: "unexpected chunk".into(),
-                        })
-                    }
-                    Err(e) => {
-                        return Err(IoError::Raster {
-                            path: self.name.clone(),
-                            message: e.to_string(),
-                        })
-                    }
-                };
+                let data = self
+                    .decoder
+                    .read_chunk(index)
+                    .map_err(|e| IoError::Raster {
+                        path: self.name.clone(),
+                        message: e.to_string(),
+                    })?;
+                let data = T::take(data)
+                    .filter(|v| v.len() >= dw as usize * dh as usize)
+                    .ok_or_else(|| IoError::Raster {
+                        path: self.name.clone(),
+                        message: "unexpected chunk".into(),
+                    })?;
                 let (x0, y0) = (cx * cw, cy * ch);
                 let (from, to) = (cols.start.max(x0), cols.end.min(x0 + dw));
                 for row in rows.start.max(y0)..rows.end.min(y0 + dh) {
@@ -159,10 +185,10 @@ pub fn visit_window(
     bbox: BBox,
     f: &mut dyn FnMut(f64, f64, u8),
 ) -> Result<(), IoError> {
-    let mut image = Image::open(path)?;
+    let mut image = Image::open(path, u8::COLOR)?;
     let (cols, rows) = image.window(bbox);
     let (origin, scale) = (image.origin, image.scale);
-    image.pieces(&cols, &rows, |row, first, values| {
+    image.pieces(&cols, &rows, |row, first, values: &[u8]| {
         let lat = origin.1 - (f64::from(row) + 0.5) * scale.1;
         for (col, &v) in (first..).zip(values) {
             f(lat, origin.0 + (f64::from(col) + 0.5) * scale.0, v);
@@ -170,19 +196,19 @@ pub fn visit_window(
     })
 }
 
-/// A window of a categorical raster held in memory.
-pub struct Raster {
+/// A window of a raster held in memory.
+struct Window<T> {
     origin: (f64, f64),
     scale: (f64, f64),
     cols: Range<u32>,
     rows: Range<u32>,
-    data: Vec<u8>,
+    data: Vec<T>,
     nodata: Option<u8>,
 }
 
-impl Raster {
-    pub fn read_window(path: &Path, bbox: BBox) -> Result<Self, IoError> {
-        let mut image = Image::open(path)?;
+impl<T: Pixel> Window<T> {
+    fn read(path: &Path, bbox: BBox) -> Result<Self, IoError> {
+        let mut image = Image::open(path, T::COLOR)?;
         // One pixel of margin so points on the window edge still sample.
         let (mx, my) = image.scale;
         let (cols, rows) = image.window(BBox {
@@ -192,8 +218,8 @@ impl Raster {
             north: bbox.north + my,
         });
         let width = cols.len();
-        let mut data = vec![0u8; width * rows.len()];
-        image.pieces(&cols, &rows, |row, first, values| {
+        let mut data = vec![T::default(); width * rows.len()];
+        image.pieces(&cols, &rows, |row, first, values: &[T]| {
             let at = (row - rows.start) as usize * width + (first - cols.start) as usize;
             data[at..at + values.len()].copy_from_slice(values);
         })?;
@@ -206,10 +232,8 @@ impl Raster {
             nodata: image.nodata,
         })
     }
-}
 
-impl CellSampler for Raster {
-    fn sample(&self, lat: f64, lon: f64) -> Option<u8> {
+    fn at(&self, lat: f64, lon: f64) -> Option<T> {
         let col = ((lon - self.origin.0) / self.scale.0).floor();
         let row = ((self.origin.1 - lat) / self.scale.1).floor();
         let inside = |v: f64, r: &Range<u32>| v >= f64::from(r.start) && v < f64::from(r.end);
@@ -218,7 +242,35 @@ impl CellSampler for Raster {
         }
         let at = (row as u32 - self.rows.start) as usize * self.cols.len()
             + (col as u32 - self.cols.start) as usize;
-        let v = self.data[at];
-        (self.nodata != Some(v)).then_some(v)
+        Some(self.data[at])
+    }
+}
+
+/// A window of a categorical raster held in memory.
+pub struct Raster(Window<u8>);
+
+impl Raster {
+    pub fn read_window(path: &Path, bbox: BBox) -> Result<Self, IoError> {
+        Window::read(path, bbox).map(Self)
+    }
+}
+
+impl CellSampler for Raster {
+    fn sample(&self, lat: f64, lon: f64) -> Option<u8> {
+        self.0.at(lat, lon).filter(|&v| self.0.nodata != Some(v))
+    }
+}
+
+/// A window of a 32-bit float raster of amounts, such as rainfall.
+pub struct FloatRaster(Window<f32>);
+
+impl FloatRaster {
+    pub fn read_window(path: &Path, bbox: BBox) -> Result<Self, IoError> {
+        Window::read(path, bbox).map(Self)
+    }
+
+    /// Negative and non-finite values mark missing data.
+    pub fn sample(&self, lat: f64, lon: f64) -> Option<f32> {
+        self.0.at(lat, lon).filter(|v| v.is_finite() && *v >= 0.0)
     }
 }

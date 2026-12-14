@@ -3,13 +3,14 @@ use crate::common::{hash, CliError, InputArgs};
 use clap::{Args, Subcommand};
 use karhutla_core::{BBox, CellSampler, UtcMinutes};
 use karhutla_hazard::{
-    backtest, forecast, ClimConfig, Covariate, Panel, Report, Score, Splits, Week,
+    backtest, forecast, rain_covariates, ClimConfig, Covariate, MonthlyRain, Panel, Report, Score,
+    Splits, Week, FEATURES,
 };
-use karhutla_io::{InputHash, Raster};
+use karhutla_io::{FloatRaster, InputHash, Raster};
 use serde_json::{json, Value};
 use std::fmt::Write as _;
 use std::ops::RangeInclusive;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Subcommand)]
 pub enum Command {
@@ -32,6 +33,9 @@ pub struct BacktestArgs {
     /// Years scored once.
     #[arg(long, default_value = "2022:2025", value_parser = parse_years)]
     test: RangeInclusive<i32>,
+    /// Directory of monthly rainfall GeoTIFF files named *YYYY.MM.tif (mm).
+    #[arg(long)]
+    rain: Option<PathBuf>,
     /// Seed of the bootstrap interval.
     #[arg(long, default_value_t = 1)]
     seed: u64,
@@ -44,6 +48,9 @@ pub struct PredictArgs {
     /// report.json of a backtest, for its settings.
     #[arg(long)]
     report: PathBuf,
+    /// Rainfall directory, if the backtest used one.
+    #[arg(long)]
+    rain: Option<PathBuf>,
     /// A date in the week to forecast, YYYY-MM-DD.
     #[arg(long, value_parser = parse_date)]
     date: Week,
@@ -69,7 +76,13 @@ struct Data {
 }
 
 /// The domain is every cell with a hotspot from the first year to `domain_end`.
-fn load(input: &InputArgs, domain_end: i32, last_year: Option<i32>) -> Result<Data, CliError> {
+/// `forecast_week` extends the panel and the rainfall to that week.
+fn load(
+    input: &InputArgs,
+    rain: Option<&Path>,
+    domain_end: i32,
+    forecast_week: Option<Week>,
+) -> Result<Data, CliError> {
     let loaded = input.load()?;
     let years = loaded
         .detections
@@ -82,37 +95,117 @@ fn load(input: &InputArgs, domain_end: i32, last_year: Option<i32>) -> Result<Da
         &loaded.detections,
         first..=domain_end,
         first,
-        last_year.unwrap_or(last).max(last),
+        forecast_week.map_or(last, |w| w.year()).max(last),
     );
     let mut covariates = Vec::new();
     if let Some(path) = &input.peat {
         covariates.push(peat_share(path, &panel)?);
     }
+    let mut inputs = loaded.inputs;
+    if let Some(dir) = rain {
+        // The rainfall reaches the forecast week, or the end of the last data year.
+        let until = forecast_week.unwrap_or(Week::new(last, 51));
+        let months = read_rain(dir, &panel, &mut inputs)?;
+        covariates.extend(rain_covariates(&months, panel.cells().len(), first, until)?);
+    }
     Ok(Data {
         panel,
         covariates,
-        inputs: loaded.inputs,
+        inputs,
     })
 }
 
-/// Share of each cell that the peat raster marks, from a 5 by 5 sample.
-fn peat_share(path: &std::path::Path, panel: &Panel) -> Result<Covariate, CliError> {
-    let centres: Vec<(f64, f64)> = panel.cells().iter().map(|&c| panel.centre(c)).collect();
-    let mut area = BBox {
-        west: 180.0,
-        south: 90.0,
-        east: -180.0,
-        north: -90.0,
-    };
-    for &(lat, lon) in &centres {
-        area.west = area.west.min(lon - 0.1);
-        area.south = area.south.min(lat - 0.1);
-        area.east = area.east.max(lon + 0.1);
-        area.north = area.north.max(lat + 0.1);
+/// Year and month from a name ending in `YYYY.MM.tif`.
+fn month_of(name: &str) -> Option<(i32, u32)> {
+    let stem = name.strip_suffix(".tif")?;
+    let stamp = stem.get(stem.len().checked_sub(7)?..)?;
+    let (year, month) = stamp.split_once('.')?;
+    let month = month.parse().ok().filter(|m| (1..=12).contains(m))?;
+    Some((year.parse().ok()?, month))
+}
+
+/// Each cell's rainfall is the mean of four samples inside it.
+fn read_rain(
+    dir: &Path,
+    panel: &Panel,
+    inputs: &mut Vec<InputHash>,
+) -> Result<Vec<MonthlyRain>, CliError> {
+    let fail = |e: std::io::Error| format!("{}: {e}", dir.display());
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(dir).map_err(fail)? {
+        let path = entry.map_err(fail)?.path();
+        let month = path.file_name().and_then(|n| n.to_str()).and_then(month_of);
+        if let Some(month) = month {
+            files.push((month, path));
+        }
     }
-    if centres.is_empty() {
+    if files.is_empty() {
+        return Err(format!("{}: no *YYYY.MM.tif files", dir.display()).into());
+    }
+    files.sort();
+    let area = area(panel)?;
+    let mut months = Vec::new();
+    for ((year, month), path) in files {
+        let raster = FloatRaster::read_window(&path, area)?;
+        let mm = panel
+            .cells()
+            .iter()
+            .map(|&cell| {
+                let (lat, lon) = panel.centre(cell);
+                let (mut sum, mut n) = (0.0f32, 0u8);
+                for (dy, dx) in [
+                    (-0.025, -0.025),
+                    (-0.025, 0.025),
+                    (0.025, -0.025),
+                    (0.025, 0.025),
+                ] {
+                    if let Some(v) = raster.sample(lat + dy, lon + dx) {
+                        sum += v;
+                        n += 1;
+                    }
+                }
+                if n == 0 {
+                    f32::NAN
+                } else {
+                    sum / f32::from(n)
+                }
+            })
+            .collect();
+        inputs.push(hash(&path)?);
+        months.push(MonthlyRain { year, month, mm });
+    }
+    Ok(months)
+}
+
+/// A box around every cell of the panel.
+fn area(panel: &Panel) -> Result<BBox, CliError> {
+    let mut centres = panel.cells().iter().map(|&c| panel.centre(c));
+    let Some((lat, lon)) = centres.next() else {
         return Err("no cells".into());
+    };
+    let mut area = BBox {
+        west: lon,
+        south: lat,
+        east: lon,
+        north: lat,
+    };
+    for (lat, lon) in centres {
+        area.west = area.west.min(lon);
+        area.south = area.south.min(lat);
+        area.east = area.east.max(lon);
+        area.north = area.north.max(lat);
     }
+    area.west -= 0.1;
+    area.south -= 0.1;
+    area.east += 0.1;
+    area.north += 0.1;
+    Ok(area)
+}
+
+/// Share of each cell that the peat raster marks, from a 5 by 5 sample.
+fn peat_share(path: &Path, panel: &Panel) -> Result<Covariate, CliError> {
+    let centres: Vec<(f64, f64)> = panel.cells().iter().map(|&c| panel.centre(c)).collect();
+    let area = area(panel)?;
     let raster = Raster::read_window(path, area)?;
     let offsets = [-0.04, -0.02, 0.0, 0.02, 0.04];
     let share = centres
@@ -130,7 +223,7 @@ fn peat_share(path: &std::path::Path, panel: &Panel) -> Result<Covariate, CliErr
 }
 
 fn run_backtest(args: &BacktestArgs) -> Result<(), CliError> {
-    let data = load(&args.input, *args.fit.end(), None)?;
+    let data = load(&args.input, args.rain.as_deref(), *args.fit.end(), None)?;
     let splits = Splits {
         fit: args.fit.clone(),
         validation: args.validation.clone(),
@@ -212,7 +305,8 @@ fn run_predict(args: &PredictArgs) -> Result<(), CliError> {
     let fit_from = number(&result["splits"]["fit"]["start"])? as i32;
     let fit_end = number(&result["splits"]["fit"]["end"])? as i32;
 
-    let data = load(&args.input, fit_end, Some(args.date.year()))?;
+    let data = load(&args.input, args.rain.as_deref(), fit_end, Some(args.date))?;
+    check_features(result, &data.covariates)?;
     let probabilities = forecast(
         &data.panel,
         &data.covariates,
@@ -246,6 +340,28 @@ fn run_predict(args: &PredictArgs) -> Result<(), CliError> {
         out.display()
     );
     Ok(())
+}
+
+/// The run must supply the same features the backtest was made with.
+fn check_features(result: &Value, covariates: &[Covariate]) -> Result<(), CliError> {
+    let used: Vec<&str> = result["coefficients"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|v| v[0].as_str()).collect())
+        .unwrap_or_default();
+    let given: Vec<&str> = FEATURES
+        .iter()
+        .copied()
+        .chain(covariates.iter().map(|c| c.name.as_str()))
+        .collect();
+    if used == given {
+        Ok(())
+    } else {
+        Err(format!(
+            "the report was made with features {used:?} but this run has {given:?}; \
+             pass the same --peat and --rain options"
+        )
+        .into())
+    }
 }
 
 fn week_start(week: Week) -> String {

@@ -1,5 +1,5 @@
 use karhutla_core::{BBox, CellSampler};
-use karhutla_io::{visit_window, IoError, Raster};
+use karhutla_io::{visit_window, FloatRaster, IoError, Raster};
 use std::path::PathBuf;
 use tiff::encoder::{colortype, TiffEncoder};
 use tiff::tags::Tag;
@@ -126,4 +126,19 @@ fn palette_rasters_say_how_to_convert() {
         e.contains("colour palette") && e.contains("gdal_translate"),
         "{e}"
     );
+}
+
+#[test]
+fn float_raster_samples_values_and_skips_nodata() {
+    let mut data: Vec<f32> = (0..12).map(|v| v as f32 * 1.5).collect();
+    data[6] = -9999.0;
+    data[1] = f32::NAN;
+    let path = write::<colortype::Gray32Float>("rain.tif", 4326, &data);
+    let r = FloatRaster::read_window(&path, WINDOW).unwrap();
+    assert_eq!(r.sample(-0.25, 111.25), Some(3.0));
+    assert_eq!(r.sample(-0.75, 110.75), Some(7.5));
+    assert_eq!(r.sample(-0.75, 111.25), None, "negative means no data");
+    assert_eq!(r.sample(-0.25, 110.75), None, "not a number");
+    assert_eq!(r.sample(5.0, 110.75), None, "outside");
+    assert!(FloatRaster::read_window(&gray("bytes.tif"), WINDOW).is_err());
 }

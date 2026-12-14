@@ -12,6 +12,7 @@ pub const FEATURES: [&str; 6] = [
 
 /// An extra predictor, as `[cell * weeks + (week - origin)]`. The value for
 /// week `t` must be computed from data before week `t`.
+#[derive(Debug)]
 pub struct Covariate {
     pub name: String,
     pub origin: Week,
