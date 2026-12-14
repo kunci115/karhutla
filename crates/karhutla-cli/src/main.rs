@@ -1,5 +1,6 @@
 mod calibrate;
 mod common;
+mod hazard;
 mod validate;
 
 use clap::{Parser, Subcommand};
@@ -47,6 +48,11 @@ enum Command {
         #[command(flatten)]
         against: validate::Against,
     },
+    /// Weekly probability of a hotspot in each 0.1 degree cell.
+    Hazard {
+        #[command(subcommand)]
+        command: hazard::Command,
+    },
 }
 
 fn run_events(input: &InputArgs, link: &LinkArgs) -> Result<(), CliError> {
@@ -87,6 +93,7 @@ fn main() -> ExitCode {
         } => input
             .init_threads()
             .and_then(|()| validate::run(&input, &link, &against)),
+        Command::Hazard { command } => hazard::run(&command),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

@@ -8,9 +8,9 @@ use rayon::prelude::*;
 use serde::Serialize;
 use std::ops::RangeInclusive;
 
-const HALF_WINDOWS: [i32; 4] = [0, 1, 2, 3];
-const STRENGTHS: [f64; 5] = [1.0, 3.0, 10.0, 30.0, 100.0];
-const RIDGES: [f64; 4] = [1e-4, 1e-2, 1.0, 100.0];
+const HALF_WINDOWS: [i32; 7] = [0, 1, 2, 3, 4, 6, 8];
+const STRENGTHS: [f64; 6] = [1.0, 3.0, 10.0, 30.0, 100.0, 300.0];
+const RIDGES: [f64; 6] = [1e-4, 1e-2, 1.0, 100.0, 1000.0, 10000.0];
 
 /// Year ranges, in order and without overlap.
 #[derive(Debug, Clone, Serialize)]
