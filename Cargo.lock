@@ -445,6 +445,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "karhutla-hazard"
+version = "0.1.0"
+dependencies = [
+ "karhutla-core",
+ "libm",
+ "rayon",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "karhutla-io"
 version = "0.1.0"
 dependencies = [

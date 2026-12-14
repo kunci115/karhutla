@@ -1,0 +1,303 @@
+//! Choosing settings on validation years, testing on later years, forecasting.
+use crate::features::{fill, season_anomaly};
+use crate::{
+    bootstrap_skill, brier, climatology, fit_logistic, log_loss, predict, reliability, skill,
+    ClimConfig, Covariate, HazardError, Panel, ReliabilityBin, Week, FEATURES,
+};
+use rayon::prelude::*;
+use serde::Serialize;
+use std::ops::RangeInclusive;
+
+const HALF_WINDOWS: [i32; 4] = [0, 1, 2, 3];
+const STRENGTHS: [f64; 5] = [1.0, 3.0, 10.0, 30.0, 100.0];
+const RIDGES: [f64; 4] = [1e-4, 1e-2, 1.0, 100.0];
+
+/// Year ranges, in order and without overlap.
+#[derive(Debug, Clone, Serialize)]
+pub struct Splits {
+    pub fit: RangeInclusive<i32>,
+    pub validation: RangeInclusive<i32>,
+    pub test: RangeInclusive<i32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Score {
+    pub label: String,
+    pub rows: usize,
+    pub events: usize,
+    pub brier_climatology: f64,
+    pub brier_model: f64,
+    pub skill: f64,
+    pub log_loss_climatology: f64,
+    pub log_loss_model: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Report {
+    pub cells: usize,
+    pub outside_domain_detections: usize,
+    pub splits: Splits,
+    pub climatology: ClimConfig,
+    pub ridge: f64,
+    pub coefficients: Vec<(String, f64)>,
+    pub validation: Score,
+    pub years: Vec<Score>,
+    pub overall: Score,
+    /// 95% block-bootstrap interval of the overall skill.
+    pub skill_interval: (f64, f64),
+    pub reliability: Vec<ReliabilityBin>,
+}
+
+/// Feature rows, outcomes and climatology for every domain cell and week.
+struct Rows {
+    x: Vec<f64>,
+    y: Vec<bool>,
+    clim: Vec<f64>,
+}
+
+impl Rows {
+    fn append(&mut self, other: &Self) {
+        self.x.extend_from_slice(&other.x);
+        self.y.extend_from_slice(&other.y);
+        self.clim.extend_from_slice(&other.clim);
+    }
+}
+
+fn week_rows(panel: &Panel, clim: &[f64], covariates: &[Covariate], week: Week, out: &mut Rows) {
+    let anomaly = season_anomaly(panel, clim, week);
+    for c in 0..panel.cells().len() {
+        fill(&mut out.x, panel, clim, covariates, c, week, anomaly);
+        out.y.push(panel.fired(c, week));
+        out.clim.push(clim[c * 52 + week.of_year() as usize]);
+    }
+}
+
+/// Rows for each year, built in parallel and kept in year order.
+fn year_rows(
+    panel: &Panel,
+    covariates: &[Covariate],
+    cfg: ClimConfig,
+    years: RangeInclusive<i32>,
+) -> Vec<Rows> {
+    years
+        .collect::<Vec<_>>()
+        .into_par_iter()
+        .map(|year| {
+            let clim = climatology(panel, cfg, year);
+            let mut rows = Rows {
+                x: Vec::new(),
+                y: Vec::new(),
+                clim: Vec::new(),
+            };
+            for w in 0..52 {
+                week_rows(panel, &clim, covariates, Week::new(year, w), &mut rows);
+            }
+            rows
+        })
+        .collect()
+}
+
+fn joined(years: &[Rows]) -> Rows {
+    let mut all = Rows {
+        x: Vec::new(),
+        y: Vec::new(),
+        clim: Vec::new(),
+    };
+    years.iter().for_each(|r| all.append(r));
+    all
+}
+
+fn choose_climatology(panel: &Panel, years: RangeInclusive<i32>) -> ClimConfig {
+    let grid: Vec<ClimConfig> = HALF_WINDOWS
+        .iter()
+        .flat_map(|&half_window| {
+            STRENGTHS.iter().map(move |&strength| ClimConfig {
+                half_window,
+                strength,
+            })
+        })
+        .collect();
+    let scores: Vec<f64> = grid
+        .par_iter()
+        .map(|&cfg| {
+            let mut sum = 0.0;
+            for year in years.clone() {
+                let clim = climatology(panel, cfg, year);
+                for c in 0..panel.cells().len() {
+                    for w in 0..52 {
+                        let y = panel.fired(c, Week::new(year, w));
+                        let d = clim[c * 52 + w as usize] - f64::from(u8::from(y));
+                        sum += d * d;
+                    }
+                }
+            }
+            sum
+        })
+        .collect();
+    // The first of equal scores wins, so the choice is stable.
+    let mut best = 0;
+    for i in 1..grid.len() {
+        if scores[i] < scores[best] {
+            best = i;
+        }
+    }
+    grid[best]
+}
+
+fn score(label: &str, clim: &[f64], model: &[f64], y: &[bool]) -> Score {
+    let (bc, bm) = (brier(clim, y), brier(model, y));
+    Score {
+        label: label.into(),
+        rows: y.len(),
+        events: y.iter().filter(|&&v| v).count(),
+        brier_climatology: bc,
+        brier_model: bm,
+        skill: skill(bm, bc),
+        log_loss_climatology: log_loss(clim, y),
+        log_loss_model: log_loss(model, y),
+    }
+}
+
+fn apply(beta: &[f64], rows: &Rows) -> Vec<f64> {
+    rows.x
+        .par_chunks(beta.len())
+        .map(|row| predict(beta, row))
+        .collect()
+}
+
+/// Choose the climatology and ridge on the validation years, refit on the fit
+/// and validation years together, and score the test years once.
+pub fn backtest(
+    panel: &Panel,
+    covariates: &[Covariate],
+    splits: &Splits,
+    seed: u64,
+) -> Result<Report, HazardError> {
+    if panel.cells().is_empty() {
+        return Err(HazardError::Data(
+            "no detections in the domain years".into(),
+        ));
+    }
+    let ordered = splits.fit.end() < splits.validation.start()
+        && splits.validation.end() < splits.test.start()
+        && !splits.fit.is_empty()
+        && !splits.validation.is_empty()
+        && !splits.test.is_empty();
+    if !ordered || panel.first_year() >= *splits.fit.start() {
+        return Err(HazardError::Data(
+            "years must run: history, fit, validation, test".into(),
+        ));
+    }
+    if Week::new(*splits.test.end(), 0) > panel.end() {
+        return Err(HazardError::Data(
+            "the data ends before the last test year".into(),
+        ));
+    }
+    let k = FEATURES.len() + covariates.len();
+    let cfg = choose_climatology(panel, splits.validation.clone());
+
+    let fit = joined(&year_rows(panel, covariates, cfg, splits.fit.clone()));
+    let validation = joined(&year_rows(
+        panel,
+        covariates,
+        cfg,
+        splits.validation.clone(),
+    ));
+    let mut best: Option<(f64, f64, Vec<f64>)> = None;
+    for ridge in RIDGES {
+        let beta = fit_logistic(&fit.x, &fit.y, k, ridge)?;
+        let b = brier(&apply(&beta, &validation), &validation.y);
+        if best.as_ref().is_none_or(|(s, _, _)| b < *s) {
+            best = Some((b, ridge, beta));
+        }
+    }
+    let (_, ridge, early) = best.ok_or_else(|| HazardError::Fit("no ridge value".into()))?;
+    let validation_score = score(
+        "validation",
+        &validation.clim,
+        &apply(&early, &validation),
+        &validation.y,
+    );
+
+    let mut both = fit;
+    both.append(&validation);
+    let beta = fit_logistic(&both.x, &both.y, k, ridge)?;
+    drop(both);
+
+    let test = year_rows(panel, covariates, cfg, splits.test.clone());
+    let cells = panel.cells().len();
+    let mut years = Vec::new();
+    let (mut all_model, mut all_clim, mut all_y) = (Vec::new(), Vec::new(), Vec::new());
+    let mut weeks = Vec::new();
+    for (year, rows) in splits.test.clone().zip(&test) {
+        let model = apply(&beta, rows);
+        years.push(score(&year.to_string(), &rows.clim, &model, &rows.y));
+        for ((m, c), y) in model
+            .chunks(cells)
+            .zip(rows.clim.chunks(cells))
+            .zip(rows.y.chunks(cells))
+        {
+            let n = y.len() as f64;
+            weeks.push((brier(m, y) * n, brier(c, y) * n));
+        }
+        all_model.extend(model);
+        all_clim.extend_from_slice(&rows.clim);
+        all_y.extend_from_slice(&rows.y);
+    }
+    let names = FEATURES
+        .iter()
+        .map(|s| s.to_string())
+        .chain(covariates.iter().map(|c| c.name.clone()));
+    Ok(Report {
+        cells,
+        outside_domain_detections: panel.outside_domain(),
+        splits: splits.clone(),
+        climatology: cfg,
+        ridge,
+        coefficients: names.zip(beta).collect(),
+        validation: validation_score,
+        overall: score("all test years", &all_clim, &all_model, &all_y),
+        years,
+        skill_interval: bootstrap_skill(&weeks, 4, 2000, seed),
+        reliability: reliability(&all_model, &all_y),
+    })
+}
+
+/// Probability per cell for `week`, from a model fitted on `fit_from` up to the
+/// year before `week`. The week may be at most one past the last data.
+pub fn forecast(
+    panel: &Panel,
+    covariates: &[Covariate],
+    cfg: ClimConfig,
+    ridge: f64,
+    fit_from: i32,
+    week: Week,
+) -> Result<Vec<f64>, HazardError> {
+    if week.0 > panel.end().0 + 1 {
+        return Err(HazardError::Data(
+            "the data must reach the week before the forecast week".into(),
+        ));
+    }
+    if week.year() <= fit_from {
+        return Err(HazardError::Data(format!(
+            "forecasts start in {}",
+            fit_from + 1
+        )));
+    }
+    let fit = joined(&year_rows(
+        panel,
+        covariates,
+        cfg,
+        fit_from..=week.year() - 1,
+    ));
+    let k = FEATURES.len() + covariates.len();
+    let beta = fit_logistic(&fit.x, &fit.y, k, ridge)?;
+    let clim = climatology(panel, cfg, week.year());
+    let mut rows = Rows {
+        x: Vec::new(),
+        y: Vec::new(),
+        clim: Vec::new(),
+    };
+    week_rows(panel, &clim, covariates, week, &mut rows);
+    Ok(apply(&beta, &rows))
+}

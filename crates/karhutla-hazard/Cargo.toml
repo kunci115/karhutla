@@ -1,0 +1,16 @@
+[package]
+name = "karhutla-hazard"
+description = "Weekly empirical fire hazard from satellite hotspots"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+karhutla-core = { path = "../karhutla-core", version = "0.1.0" }
+serde = { version = "1", features = ["derive"] }
+rayon = "1"
+libm = "0.2"
+thiserror = "2"
+
+[dev-dependencies]
+serde_json = "1"
