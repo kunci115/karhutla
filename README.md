@@ -6,7 +6,7 @@
   <a href="https://github.com/kunci115/karhutla/actions/workflows/ci.yml"><img src="https://github.com/kunci115/karhutla/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <img src="https://img.shields.io/badge/rust-stable-orange" alt="Rust stable">
   <img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue" alt="MIT or Apache-2.0">
-  <img src="https://img.shields.io/badge/status-v0.2-yellow" alt="v0.2">
+  <img src="https://img.shields.io/badge/status-v0.3-yellow" alt="v0.3">
 </p>
 
 *Karhutla* (**ke**ba**kar**an **hut**an dan **la**han) is the Indonesian term for
@@ -32,7 +32,7 @@ flowchart LR
 - **Validation** against a burned-area map and labelled points.
 - **Weekly fire probability** per 0.1° cell, backtested against a seasonal
   climatology, with optional rain and weather inputs.
-- **Next-day spread** (in progress): the probability that a 1 km cell near a
+- **Next-day spread:** the probability that a 1 km cell near a
   fire has a hotspot the next day, learned from past seasons with peat and wind.
 - **Deterministic:** the same input and configuration give the same bytes at any
   thread count and row order.
@@ -122,11 +122,18 @@ weather add almost nothing. Details are in
 
 ### Next-day spread
 
-No results on Indonesian data yet. One limit is already measured: in the
-2019, 2023 and 2025 seasons, only 22 to 34% of new hotspots appeared within
-3 km of the previous day's. The model says nothing about the rest. The design
-is in [docs/superpowers/specs](docs/superpowers/specs/2026-12-14-karhutla-spread-design.md)
-(Indonesian).
+Fitted on 2015–2018, settings chosen on 2019–2021, scored on 2022–2025 over
+cells within 3 km of a fire.
+
+| Model | Skill over distance alone | New hotspots found in the top 5% of cells |
+|---|---|---|
+| distance to the fire | 0 (benchmark) | 7.9% |
+| all inputs | 0.014 (95% 0.011 to 0.016) | 21.1% |
+
+A small gain, present in all four years. Peat and wind add almost nothing.
+**Only 16% of new hotspots appeared within 3 km of the day before's fires**; the
+model says nothing about the rest. Details are in
+[docs/validation-v0.3.md](docs/validation-v0.3.md).
 
 ## Limits
 
@@ -148,7 +155,7 @@ is in [docs/superpowers/specs](docs/superpowers/specs/2026-12-14-karhutla-spread
 
 - [x] **Events:** fire-event tracking from satellite hotspots (v0.1)
 - [x] **Hazard:** empirical probability of fire (v0.2)
-- [ ] **Spread:** next-day hotspot spread learned from data (v0.3, in progress)
+- [x] **Spread:** next-day hotspot spread learned from data (v0.3)
 - [ ] **Loss:** loss engine for catastrophe risk
 
 ## Crates
