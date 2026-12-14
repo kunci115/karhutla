@@ -11,8 +11,8 @@
 
 *Karhutla* (**ke**ba**kar**an **hut**an dan **la**han) is the Indonesian term for
 forest and land fires. This library turns satellite fire detections into fire
-events, checks them against reference data, and estimates the weekly
-probability of fire.
+events, checks them against reference data, estimates the weekly probability of
+fire, and predicts where new hotspots appear near today's fires.
 
 ```mermaid
 flowchart LR
@@ -21,6 +21,8 @@ flowchart LR
     C --> D["events.csv<br/>events.geojson"]
     D --> E["validate and<br/>calibrate"]
     R["burned-area map,<br/>reference events"] --> E
+    B --> H["hazard:<br/>weekly probability"]
+    B --> S["spread:<br/>next-day hotspots"]
 ```
 
 ## Features
@@ -30,6 +32,8 @@ flowchart LR
 - **Validation** against a burned-area map and labelled points.
 - **Weekly fire probability** per 0.1° cell, backtested against a seasonal
   climatology, with optional rain and weather inputs.
+- **Next-day spread** (in progress): the probability that a 1 km cell near a
+  fire has a hotspot the next day, learned from past seasons with peat and wind.
 - **Deterministic:** the same input and configuration give the same bytes at any
   thread count and row order.
 - **Pure Rust** library and CLI, with no system GIS libraries to install.
@@ -65,11 +69,18 @@ karhutla hazard backtest --input 2012.csv --input 2013.csv ... --out out/ \
   [--fit 2015:2018] [--validation 2019:2021] [--test 2022:2025]
 karhutla hazard predict --input ... --report out/report.json \
   --date 2025-09-15 --out forecast/
+
+# Next-day spread: backtest, then forecast the day after a date
+karhutla spread backtest --input 2012.csv --input 2013.csv ... --wind wind/ \
+  --out out/ [--peat peat.tif] [--bbox west,south,east,north]
+karhutla spread predict --input ... --wind wind/ --report out/report.json \
+  --date 2025-09-15 --out forecast/
 ```
 
-`predict` needs the same kinds of input as the backtest it takes its settings
+`hazard predict` needs the same kinds of input as the backtest it takes its settings
 from. The rain, VPD and wind directories hold one GeoTIFF per month, with names
-ending in `YYYY.MM.tif`.
+ending in `YYYY.MM.tif`. The wind directory of `spread` holds one file per day
+and component, `u_YYYY.MM.DD.tif` and `v_YYYY.MM.DD.tif`.
 
 Pass whole yearly FIRMS files, including low-confidence rows, and narrow the
 region with `--bbox`: days without any detection in the files are read as
@@ -109,6 +120,14 @@ A modest gain: skill ranges from 0.05 to 0.20 by year, and monthly rain and
 weather add almost nothing. Details are in
 [docs/validation-v0.2.md](docs/validation-v0.2.md).
 
+### Next-day spread
+
+No results on Indonesian data yet. One limit is already measured: in the
+2019, 2023 and 2025 seasons, only 22 to 34% of new hotspots appeared within
+3 km of the previous day's. The model says nothing about the rest. The design
+is in [docs/superpowers/specs](docs/superpowers/specs/2026-12-14-karhutla-spread-design.md)
+(Indonesian).
+
 ## Limits
 
 - **Event grouping depends on what you compare it with.** Against tighter
@@ -122,12 +141,14 @@ weather add almost nothing. Details are in
 - MODIS hotspot files are not supported yet.
 - The fire probability is the chance of a **hotspot** in a cell during a week,
   not of damage or burned area. It is a research backtest, not a warning system.
+- Spread is statistical, not a physical fire front, and it does not predict new
+  ignitions away from existing fires.
 
 ## Roadmap
 
 - [x] **Events:** fire-event tracking from satellite hotspots (v0.1)
 - [x] **Hazard:** empirical probability of fire (v0.2)
-- [ ] **Spread:** physical fire spread (v0.3)
+- [ ] **Spread:** next-day hotspot spread learned from data (v0.3, in progress)
 - [ ] **Loss:** loss engine for catastrophe risk
 
 ## Crates
@@ -139,6 +160,7 @@ weather add almost nothing. Details are in
 | `karhutla-events` | event grouping |
 | `karhutla-validate` | validation and calibration metrics |
 | `karhutla-hazard` | weekly fire probability and its backtest |
+| `karhutla-spread` | next-day hotspot spread and its backtest |
 | `karhutla-cli` | the `karhutla` command |
 
 ## License

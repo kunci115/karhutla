@@ -12,11 +12,12 @@ Nothing here is committed; everything lands in `data/`.
 | FIRMS VIIRS 375 m, S-NPP, every year 2012–2025 (hazard model) | `scripts/fetch_history.sh` | NASA open data; cite FIRMS | none |
 | CHIRPS v2.0 monthly rainfall, subset by the [IRI Data Library](https://iridl.ldeo.columbia.edu) | `scripts/fetch_rain.sh` | public domain | none |
 | ERA5 from [ARCO-ERA5](https://github.com/google-research/arco-era5), for vapour pressure deficit and wind | `scripts/fetch_weather.sh` | Copernicus licence; credit ECMWF/Copernicus | none |
+| Daily ERA5 wind, July to November, from [ARCO-ERA5](https://github.com/google-research/arco-era5) (spread model) | `scripts/fetch_wind.sh` | Copernicus licence; credit ECMWF/Copernicus | none |
 | MCD64A1 burned area, for reference events | see below | NASA open data | none |
 
-`prepare_*`, `fetch_rain.sh` and `fetch_weather.sh` need GDAL.
+`prepare_*`, `fetch_rain.sh`, `fetch_weather.sh` and `fetch_wind.sh` need GDAL.
 
-The weather script downloads about 8 GB, because each value read transfers a
+The wind script also downloads about 8 GB. The weather script downloads about 8 GB, because each value read transfers a
 whole global field, and keeps about 200 MB. Commands for the hazard runs are in
 [validation-v0.2.md](validation-v0.2.md).
 
