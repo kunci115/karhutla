@@ -3,8 +3,8 @@ use crate::common::{hash, CliError, InputArgs};
 use clap::{Args, Subcommand};
 use karhutla_core::{BBox, CellSampler, UtcMinutes};
 use karhutla_hazard::{
-    backtest, forecast, rain_covariates, ClimConfig, Covariate, MonthlyRain, Panel, Report, Score,
-    Splits, Week, FEATURES,
+    backtest, forecast, rain_covariates, weather_covariates, ClimConfig, Covariate, Monthly, Panel,
+    Report, Score, Splits, Week, FEATURES,
 };
 use karhutla_io::{FloatRaster, InputHash, Raster};
 use serde_json::{json, Value};
@@ -33,9 +33,8 @@ pub struct BacktestArgs {
     /// Years scored once.
     #[arg(long, default_value = "2022:2025", value_parser = parse_years)]
     test: RangeInclusive<i32>,
-    /// Directory of monthly rainfall GeoTIFF files named *YYYY.MM.tif (mm).
-    #[arg(long)]
-    rain: Option<PathBuf>,
+    #[command(flatten)]
+    monthly: MonthlyArgs,
     /// Seed of the bootstrap interval.
     #[arg(long, default_value_t = 1)]
     seed: u64,
@@ -48,12 +47,26 @@ pub struct PredictArgs {
     /// report.json of a backtest, for its settings.
     #[arg(long)]
     report: PathBuf,
-    /// Rainfall directory, if the backtest used one.
-    #[arg(long)]
-    rain: Option<PathBuf>,
+    /// The same directories as in the backtest.
+    #[command(flatten)]
+    monthly: MonthlyArgs,
     /// A date in the week to forecast, YYYY-MM-DD.
     #[arg(long, value_parser = parse_date)]
     date: Week,
+}
+
+/// Directories of monthly GeoTIFF files named *YYYY.MM.tif, one band of floats.
+#[derive(Args)]
+pub struct MonthlyArgs {
+    /// Monthly rainfall in millimetres.
+    #[arg(long)]
+    rain: Option<PathBuf>,
+    /// Monthly mean vapour pressure deficit.
+    #[arg(long)]
+    vpd: Option<PathBuf>,
+    /// Monthly mean wind speed.
+    #[arg(long)]
+    wind: Option<PathBuf>,
 }
 
 pub fn run(command: &Command) -> Result<(), CliError> {
@@ -79,7 +92,7 @@ struct Data {
 /// `forecast_week` extends the panel and the rainfall to that week.
 fn load(
     input: &InputArgs,
-    rain: Option<&Path>,
+    monthly: &MonthlyArgs,
     domain_end: i32,
     forecast_week: Option<Week>,
 ) -> Result<Data, CliError> {
@@ -102,11 +115,18 @@ fn load(
         covariates.push(peat_share(path, &panel)?);
     }
     let mut inputs = loaded.inputs;
-    if let Some(dir) = rain {
-        // The rainfall reaches the forecast week, or the end of the last data year.
-        let until = forecast_week.unwrap_or(Week::new(last, 51));
-        let months = read_rain(dir, &panel, &mut inputs)?;
-        covariates.extend(rain_covariates(&months, panel.cells().len(), first, until)?);
+    // Monthly data reaches the forecast week, or the end of the last data year.
+    let until = forecast_week.unwrap_or(Week::new(last, 51));
+    let cells = panel.cells().len();
+    if let Some(dir) = &monthly.rain {
+        let months = read_monthly(dir, &panel, &mut inputs)?;
+        covariates.extend(rain_covariates(&months, cells, first, until)?);
+    }
+    for (name, dir) in [("vpd", &monthly.vpd), ("wind", &monthly.wind)] {
+        if let Some(dir) = dir {
+            let months = read_monthly(dir, &panel, &mut inputs)?;
+            covariates.extend(weather_covariates(name, &months, cells, first, until)?);
+        }
     }
     Ok(Data {
         panel,
@@ -124,12 +144,12 @@ fn month_of(name: &str) -> Option<(i32, u32)> {
     Some((year.parse().ok()?, month))
 }
 
-/// Each cell's rainfall is the mean of four samples inside it.
-fn read_rain(
+/// Each cell's value is the mean of four samples inside it.
+fn read_monthly(
     dir: &Path,
     panel: &Panel,
     inputs: &mut Vec<InputHash>,
-) -> Result<Vec<MonthlyRain>, CliError> {
+) -> Result<Vec<Monthly>, CliError> {
     let fail = |e: std::io::Error| format!("{}: {e}", dir.display());
     let mut files = Vec::new();
     for entry in std::fs::read_dir(dir).map_err(fail)? {
@@ -147,7 +167,7 @@ fn read_rain(
     let mut months = Vec::new();
     for ((year, month), path) in files {
         let raster = FloatRaster::read_window(&path, area)?;
-        let mm = panel
+        let values = panel
             .cells()
             .iter()
             .map(|&cell| {
@@ -172,7 +192,11 @@ fn read_rain(
             })
             .collect();
         inputs.push(hash(&path)?);
-        months.push(MonthlyRain { year, month, mm });
+        months.push(Monthly {
+            year,
+            month,
+            values,
+        });
     }
     Ok(months)
 }
@@ -223,7 +247,7 @@ fn peat_share(path: &Path, panel: &Panel) -> Result<Covariate, CliError> {
 }
 
 fn run_backtest(args: &BacktestArgs) -> Result<(), CliError> {
-    let data = load(&args.input, args.rain.as_deref(), *args.fit.end(), None)?;
+    let data = load(&args.input, &args.monthly, *args.fit.end(), None)?;
     let splits = Splits {
         fit: args.fit.clone(),
         validation: args.validation.clone(),
@@ -305,7 +329,7 @@ fn run_predict(args: &PredictArgs) -> Result<(), CliError> {
     let fit_from = number(&result["splits"]["fit"]["start"])? as i32;
     let fit_end = number(&result["splits"]["fit"]["end"])? as i32;
 
-    let data = load(&args.input, args.rain.as_deref(), fit_end, Some(args.date))?;
+    let data = load(&args.input, &args.monthly, fit_end, Some(args.date))?;
     check_features(result, &data.covariates)?;
     let probabilities = forecast(
         &data.panel,
@@ -358,7 +382,7 @@ fn check_features(result: &Value, covariates: &[Covariate]) -> Result<(), CliErr
     } else {
         Err(format!(
             "the report was made with features {used:?} but this run has {given:?}; \
-             pass the same --peat and --rain options"
+             pass the same --peat, --rain, --vpd and --wind options"
         )
         .into())
     }

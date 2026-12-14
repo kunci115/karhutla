@@ -1,13 +1,13 @@
-use karhutla_hazard::{rain_covariates, MonthlyRain, Week};
+use karhutla_hazard::{rain_covariates, weather_covariates, Monthly, Week};
 
 /// One cell, every month 100 mm except where `change` says otherwise.
-fn months(years: std::ops::RangeInclusive<i32>, change: &[(i32, u32, f32)]) -> Vec<MonthlyRain> {
+fn months(years: std::ops::RangeInclusive<i32>, change: &[(i32, u32, f32)]) -> Vec<Monthly> {
     years
         .flat_map(|year| (1..=12).map(move |month| (year, month)))
-        .map(|(year, month)| MonthlyRain {
+        .map(|(year, month)| Monthly {
             year,
             month,
-            mm: vec![change
+            values: vec![change
                 .iter()
                 .find(|c| (c.0, c.1) == (year, month))
                 .map_or(100.0, |c| c.2)],
@@ -15,7 +15,7 @@ fn months(years: std::ops::RangeInclusive<i32>, change: &[(i32, u32, f32)]) -> V
         .collect()
 }
 
-fn value(m: &[MonthlyRain], name: &str, week: Week) -> f64 {
+fn value(m: &[Monthly], name: &str, week: Week) -> f64 {
     let all = rain_covariates(m, 1, 2012, Week::new(2019, 51)).unwrap();
     all.iter().find(|c| c.name == name).unwrap().value(0, week)
 }
@@ -67,7 +67,23 @@ fn a_missing_month_is_reported() {
 #[test]
 fn a_cell_without_rain_data_has_no_anomaly() {
     let mut m = months(2008..=2019, &[]);
-    m.iter_mut().for_each(|r| r.mm[0] = f32::NAN);
+    m.iter_mut().for_each(|r| r.values[0] = f32::NAN);
     assert_eq!(value(&m, "rain_anomaly_3m", Week::new(2019, 30)), 0.0);
     assert_eq!(value(&m, "rain_log_3m", Week::new(2019, 30)), 0.0);
+}
+
+#[test]
+fn weather_anomaly_is_the_difference_from_earlier_years() {
+    let hot_june = months(2008..=2019, &[(2019, 6, 103.0)]);
+    let all = weather_covariates("vpd", &hot_june, 1, 2012, Week::new(2019, 51)).unwrap();
+    let names: Vec<&str> = all.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["vpd_anomaly_1m", "vpd_mean_1m"]);
+    let week = Week::new(2019, 26);
+    assert_eq!(all[0].value(0, week), 3.0);
+    assert_eq!(all[1].value(0, week), 103.0);
+    assert_eq!(
+        all[0].value(0, Week::new(2019, 25)),
+        0.0,
+        "June has not ended"
+    );
 }

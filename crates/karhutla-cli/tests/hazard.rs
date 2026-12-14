@@ -226,3 +226,40 @@ fn rain_adds_features_and_predict_needs_the_same_ones() {
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn weather_directories_add_their_own_features() {
+    let dir = std::env::temp_dir().join(format!("karhutla-weather-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    write_input(&dir.join("firms.csv"));
+    write_rain(&dir.join("monthly"));
+    let path = |name: &str| dir.join(name).to_str().unwrap().to_string();
+    let run = karhutla(&[
+        "hazard",
+        "backtest",
+        "--input",
+        &path("firms.csv"),
+        "--out",
+        &path("bt"),
+        "--vpd",
+        &path("monthly"),
+        "--wind",
+        &path("monthly"),
+        "--fit",
+        "2015:2017",
+        "--validation",
+        "2018:2019",
+        "--test",
+        "2020:2021",
+    ]);
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let json = std::fs::read_to_string(dir.join("bt").join("report.json")).unwrap();
+    for name in ["vpd_anomaly_1m", "wind_mean_1m"] {
+        assert!(json.contains(name), "{name}: {json}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}

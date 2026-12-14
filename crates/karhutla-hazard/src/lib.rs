@@ -7,8 +7,8 @@ mod features;
 mod logistic;
 mod metrics;
 mod model;
+mod monthly;
 mod panel;
-mod rain;
 
 pub use climatology::{climatology, ClimConfig};
 pub use features::{features, Covariate, FEATURES};
@@ -17,8 +17,8 @@ pub use metrics::{
     bootstrap_skill, brier, log_loss, reliability, skill, ReliabilityBin, SplitMix64,
 };
 pub use model::{backtest, forecast, Report, Score, Splits};
+pub use monthly::{rain_covariates, weather_covariates, Monthly};
 pub use panel::{Cell, Panel, Week};
-pub use rain::{rain_covariates, MonthlyRain};
 
 #[derive(Debug, thiserror::Error)]
 pub enum HazardError {
