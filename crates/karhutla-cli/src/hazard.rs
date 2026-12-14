@@ -97,6 +97,7 @@ fn load(
     forecast_week: Option<Week>,
 ) -> Result<Data, CliError> {
     let loaded = input.load()?;
+    loaded.require_snpp()?;
     let years = loaded
         .detections
         .iter()

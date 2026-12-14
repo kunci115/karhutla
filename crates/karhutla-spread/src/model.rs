@@ -69,6 +69,9 @@ pub struct YearScore {
 pub struct Report {
     pub splits: Splits,
     pub first_year: i32,
+    /// Hotspot cell-days of each year the model learned from, to tell whether a
+    /// forecast is given the same history.
+    pub history: Vec<(i32, u64)>,
     /// Candidate cells and those that burned, in the test years.
     pub rows: usize,
     pub events: usize,
@@ -161,7 +164,7 @@ fn sample(
 struct Sums {
     squared: f64,
     log: f64,
-    captured: usize,
+    captured: f64,
 }
 
 struct Day {
@@ -175,6 +178,29 @@ struct Day {
     /// summed probability, of the last model.
     bins: [(usize, f64, usize); 10],
     forecast: f64,
+}
+
+/// Burned rows among the `top` most probable ones. Rows tied with the last
+/// place share the places left, so the order of the rows does not matter.
+fn captured(p: &[f64], burned: &[bool], top: usize) -> f64 {
+    let top = top.min(p.len());
+    if top == 0 {
+        return 0.0;
+    }
+    let mut sorted = p.to_vec();
+    sorted.sort_by(|a, b| b.total_cmp(a));
+    let cut = sorted[top - 1];
+    let (mut above, mut hits, mut tied, mut tied_hits) = (0, 0, 0, 0);
+    for (&p, &b) in p.iter().zip(burned) {
+        if p > cut {
+            above += 1;
+            hits += usize::from(b);
+        } else if p == cut {
+            tied += 1;
+            tied_hits += usize::from(b);
+        }
+    }
+    hits as f64 + tied_hits as f64 * (top - above) as f64 / tied as f64
 }
 
 fn score_day(fires: &Fires, d: i64, rows: &[Row], models: &[Vec<f64>]) -> Day {
@@ -201,9 +227,8 @@ fn score_day(fires: &Fires, d: i64, rows: &[Row], models: &[Vec<f64>]) -> Day {
                 let clamped = p.clamp(1e-12, 1.0 - 1e-12);
                 sums.log -= libm::log(if row.burned { clamped } else { 1.0 - clamped });
             }
-            let mut order: Vec<usize> = (0..rows.len()).collect();
-            order.sort_by(|&a, &b| p[b].total_cmp(&p[a]).then(a.cmp(&b)));
-            sums.captured = order.iter().take(top).filter(|&&i| rows[i].burned).count();
+            let burned: Vec<bool> = rows.iter().map(|r| r.burned).collect();
+            sums.captured = captured(&p, &burned, top);
             if m + 1 == LEVELS.len() {
                 for (&p, row) in p.iter().zip(rows) {
                     let i = EDGES[1..10].iter().take_while(|&&e| p >= e).count();
@@ -353,7 +378,7 @@ pub fn backtest(
                 log_loss: sums.log / rows as f64,
                 skill: skill(sums.squared, reference),
                 interval: bootstrap_skill(&blocks(&days, m), 1, 2000, seed),
-                captured: share(sums.captured, events),
+                captured: sums.captured / events.max(1) as f64,
             }
         })
         .collect();
@@ -368,7 +393,7 @@ pub fn backtest(
                 rows: year.iter().map(|d| d.rows).sum(),
                 events,
                 skill: skill(total(year, last).squared, total(year, 0).squared),
-                captured: share(total(year, last).captured, events),
+                captured: total(year, last).captured / events.max(1) as f64,
             }
         })
         .collect();
@@ -389,6 +414,7 @@ pub fn backtest(
     Ok(Report {
         splits: splits.clone(),
         first_year: fires.first_year(),
+        history: fires.cell_days_by_year(*splits.validation.end()),
         rows,
         events,
         reach: share(events, fresh),
@@ -424,13 +450,31 @@ pub fn forecast(
             fires.first_year()
         )));
     }
-    // The early-afternoon pass of day d must be in.
-    if fires.last_minute() < d * 1440 + 12 * 60
-        || !(d - crate::fires::MEMORY_DAYS + 1..=d).all(|day| fires.observed(day))
-    {
+    // The last passes of day d are late in the evening, so only data from the
+    // next day shows that day d is complete.
+    if fires.last_minute() < (d + 1) * 1440 {
         return Err(SpreadError::Data(
-            "the data must cover the five days up to the afternoon of the forecast day".into(),
+            "the data must reach past midnight (western Indonesia) at the end of the forecast day"
+                .into(),
         ));
+    }
+    if !(d - crate::fires::MEMORY_DAYS + 1..=d).all(|day| fires.observed(day)) {
+        return Err(SpreadError::Data(
+            "the data must cover the five days up to the forecast day".into(),
+        ));
+    }
+    let history = fires.cell_days_by_year(*report.splits.validation.end());
+    if let Some((now, then)) = history.iter().zip(&report.history).find(|(a, b)| a != b) {
+        return Err(SpreadError::Data(format!(
+            "the history of {} differs from the backtest: {} hotspot cell-days, then {}",
+            then.0, now.1, then.1
+        )));
+    }
+    let gap = fires.longest_gap(d);
+    if gap > MAX_GAP_DAYS {
+        return Err(SpreadError::Data(format!(
+            "{gap} days in a row without data before the forecast day: the history is incomplete"
+        )));
     }
     let beta: Vec<f64> = report
         .levels
@@ -449,4 +493,18 @@ pub fn forecast(
             (r.candidate, p)
         })
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::captured;
+
+    #[test]
+    fn cells_tied_at_the_cut_count_by_their_share_of_the_places() {
+        let p = [0.5, 0.5, 0.5, 0.5];
+        for burned in [[true, false, false, false], [false, false, false, true]] {
+            assert_eq!(captured(&p, &burned, 1), 0.25);
+        }
+        assert_eq!(captured(&[0.9, 0.2, 0.2], &[true, true, false], 2), 1.5);
+    }
 }

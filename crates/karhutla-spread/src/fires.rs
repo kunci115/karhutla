@@ -9,8 +9,6 @@ const CELL_KM: f64 = 1.112;
 const RADIUS_KM: f64 = 3.0;
 /// A cell that burned in this many days up to today is not "new".
 pub(crate) const MEMORY_DAYS: i64 = 5;
-/// This many days in a row without a single detection means nobody was looking.
-const OUTAGE_DAYS: i64 = 4;
 /// Western Indonesia time is UTC+7.
 const OFFSET_MINUTES: i64 = 7 * 60;
 
@@ -114,7 +112,8 @@ impl Fires {
     }
 
     /// Say on which local days the input had any detection, before any filter.
-    /// A long run of other days is treated as missing data, not as "no fire".
+    /// Any other day is treated as missing data, not as "no fire": over a whole
+    /// country the satellite sees something on every day it looks.
     pub fn set_observed(&mut self, days: impl IntoIterator<Item = i64>) {
         let days: BTreeSet<i64> = days.into_iter().collect();
         let (Some(&first), Some(&last)) = (days.first(), days.last()) else {
@@ -124,7 +123,7 @@ impl Fires {
         self.outages = days
             .iter()
             .zip(days.iter().skip(1))
-            .filter(|(a, b)| *b - *a > OUTAGE_DAYS)
+            .filter(|(a, b)| *b - *a > 1)
             .map(|(a, b)| a + 1..*b)
             .collect();
     }
@@ -180,6 +179,21 @@ impl Fires {
             }
             _ => 0.0,
         }
+    }
+
+    /// Cells with a hotspot, summed over the days, for each year up to `end`.
+    pub(crate) fn cell_days_by_year(&self, end: i32) -> Vec<(i32, u64)> {
+        (self.first_year..=end)
+            .map(|year| {
+                let count = self
+                    .days
+                    .iter()
+                    .filter(|(&day, _)| year_of(day) == year)
+                    .map(|(_, cells)| cells.len() as u64)
+                    .sum();
+                (year, count)
+            })
+            .collect()
     }
 
     /// Cells within reach of the fires of day `d` that have not burned lately,

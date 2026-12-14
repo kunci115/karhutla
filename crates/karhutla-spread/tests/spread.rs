@@ -229,3 +229,51 @@ fn backtest_refuses_data_that_stops_before_the_season_ends() {
         .to_string();
     assert!(e.contains("without data"), "{e}");
 }
+
+#[test]
+fn a_single_day_without_any_detection_is_missing_not_quiet() {
+    let d = day("2019-08-10");
+    let mut fires = Fires::build(&[at(d, -200, 11000)]);
+    let mut seen: Vec<i64> = (d - 30..=d + 30).collect();
+    seen.retain(|&v| v != d + 1);
+    fires.set_observed(seen);
+    assert!(!fires.usable(d), "tomorrow was not observed");
+    assert!(
+        !fires.usable(d + 3),
+        "one of the five days was not observed"
+    );
+    assert!(fires.usable(d + 6));
+}
+
+#[test]
+fn forecast_refuses_a_day_whose_data_stops_before_midnight() {
+    let all = drifting(2012..=2019);
+    let r = backtest(&Fires::build(&all), &Calm, &splits(), 1).unwrap();
+    let d = day("2019-08-10");
+    // Everything up to the early afternoon of the forecast day, and no later.
+    let cut: Vec<Detection> = all
+        .into_iter()
+        .filter(|v| v.time.0 <= d * 1440 + 6 * 60)
+        .collect();
+    let e = forecast(&Fires::build(&cut), &Calm, &r, d)
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("midnight"), "{e}");
+}
+
+#[test]
+fn forecast_refuses_history_that_differs_from_the_backtest() {
+    let all = drifting(2012..=2019);
+    let r = backtest(&Fires::build(&all), &Calm, &splits(), 1).unwrap();
+    // Most of one past year's fires are missing, though no day is empty.
+    let cut: Vec<Detection> = all
+        .into_iter()
+        .filter(|v| {
+            v.lat > 0.0 || v.time.day() < day("2013-01-01") || v.time.day() >= day("2014-01-01")
+        })
+        .collect();
+    let e = forecast(&Fires::build(&cut), &Calm, &r, day("2019-08-10"))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("2013"), "{e}");
+}

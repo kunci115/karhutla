@@ -141,6 +141,26 @@ fn backtest_then_predict() {
     let (code, message) = predict("2019-08-10", &["--keep-low-confidence"]);
     assert_eq!(code, Some(2));
     assert!(message.contains("low-confidence"), "{message}");
+    // The model is for S-NPP alone.
+    let mut mixed = std::fs::read_to_string(&input).unwrap();
+    mixed.push_str("-2.105,110.505,330,0.4,0.4,2019-08-09,0600,N20,VIIRS,n,2,290,2.0,D,0\n");
+    std::fs::write(dir.join("mixed.csv"), mixed).unwrap();
+    let (code, message) = karhutla(&[
+        "spread",
+        "predict",
+        "--input",
+        &path("mixed.csv"),
+        "--wind",
+        &wind,
+        "--report",
+        &report,
+        "--date",
+        "2019-08-10",
+        "--out",
+        &path("p"),
+    ]);
+    assert_eq!(code, Some(2), "{message}");
+    assert!(message.contains("S-NPP"), "{message}");
     std::fs::remove_file(dir.join("wind/u_2019.08.10.tif")).unwrap();
     let (code, message) = predict("2019-08-10", &[]);
     assert_eq!(code, Some(2));

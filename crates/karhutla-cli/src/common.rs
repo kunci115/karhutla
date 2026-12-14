@@ -1,6 +1,6 @@
 //! Arguments and loading shared by all commands.
 use clap::Args;
-use karhutla_core::{BBox, Catalog, CellSampler, Detection, FilterReport, UtcMinutes};
+use karhutla_core::{BBox, Catalog, CellSampler, Detection, FilterReport, Satellite, UtcMinutes};
 use karhutla_events::{annotate, filter, FilterConfig, SpaceTimeLinker};
 use karhutla_io::{read_firms, InputHash, Raster};
 use sha2::{Digest, Sha256};
@@ -72,6 +72,23 @@ pub struct Loaded {
     pub inputs: Vec<InputHash>,
     /// Times with any detection in the files, before filtering.
     pub times: BTreeSet<UtcMinutes>,
+    /// Satellites in the files, before filtering.
+    pub satellites: BTreeSet<Satellite>,
+}
+
+impl Loaded {
+    /// The hazard and spread models were fitted on one sensor. Another one adds
+    /// detections and would read as more fire.
+    pub fn require_snpp(&self) -> Result<(), CliError> {
+        match self.satellites.iter().find(|&&s| s != Satellite::SNpp) {
+            Some(s) => Err(format!(
+                "this model uses S-NPP only, and the input also has satellite {}",
+                s.code()
+            )
+            .into()),
+            None => Ok(()),
+        }
+    }
 }
 
 impl InputArgs {
@@ -101,6 +118,7 @@ impl InputArgs {
             ..Default::default()
         };
         let times = all.iter().map(|d| d.time).collect();
+        let satellites = all.iter().map(|d| d.satellite).collect();
         let (detections, report) = filter(all, &filter_config);
         Ok(Loaded {
             detections,
@@ -108,6 +126,7 @@ impl InputArgs {
             filter_config,
             inputs,
             times,
+            satellites,
         })
     }
 }

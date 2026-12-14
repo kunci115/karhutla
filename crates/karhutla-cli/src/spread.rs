@@ -96,6 +96,7 @@ struct Data {
 
 fn load(input: &InputArgs, wind: &Path, only: Option<i64>) -> Result<Data, CliError> {
     let loaded = input.load()?;
+    loaded.require_snpp()?;
     if loaded.detections.is_empty() {
         return Err("no detections left after filtering".into());
     }

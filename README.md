@@ -82,6 +82,9 @@ from. The rain, VPD and wind directories hold one GeoTIFF per month, with names
 ending in `YYYY.MM.tif`. The wind directory of `spread` holds one file per day
 and component, `u_YYYY.MM.DD.tif` and `v_YYYY.MM.DD.tif`.
 
+`hazard` and `spread` use S-NPP files only and refuse other satellites.
+`spread predict` needs data that reach into the day after `--date`.
+
 Pass whole yearly FIRMS files, including low-confidence rows, and narrow the
 region with `--bbox`: days without any detection in the files are read as
 satellite outages, and long ones stop the run.
@@ -125,14 +128,15 @@ weather add almost nothing. Details are in
 Fitted on 2015–2018, settings chosen on 2019–2021, scored on 2022–2025 over
 cells within 3 km of a fire.
 
-| Model | Skill over distance alone | New hotspots found in the top 5% of cells |
+| Model | Skill over distance alone | New hotspots near fires found in the top 5% of cells |
 |---|---|---|
-| distance to the fire | 0 (benchmark) | 7.9% |
-| all inputs | 0.014 (95% 0.011 to 0.016) | 21.1% |
+| distance to the fire | 0 (benchmark) | 9.7% |
+| all inputs | 0.014 (95% 0.011 to 0.017) | 21.2% |
 
 A small gain, present in all four years. Peat and wind add almost nothing.
 **Only 16% of new hotspots appeared within 3 km of the day before's fires**; the
-model says nothing about the rest. Details are in
+model says nothing about the rest, and its top 5% holds only about 3% of all new
+hotspots. Details are in
 [docs/validation-v0.3.md](docs/validation-v0.3.md).
 
 ## Limits

@@ -349,6 +349,14 @@ fn predict_refuses_inputs_that_differ_from_the_backtest() {
     assert_eq!(code, Some(2));
     assert!(message.contains("2012"), "{message}");
 
+    // The model is for S-NPP alone.
+    let mixed =
+        format!("{text}-2.05,110.05,330,0.4,0.4,2021-05-20,0600,N20,VIIRS,n,2,290,1.0,D,0\n");
+    std::fs::write(dir.join("mixed.csv"), mixed).unwrap();
+    let (code, message) = predict(&path("mixed.csv"), &[]);
+    assert_eq!(code, Some(2), "{message}");
+    assert!(message.contains("S-NPP"), "{message}");
+
     // A monthly file with the same name but other content is another source.
     std::fs::copy(
         dir.join("rain/chirps_2008.02.tif"),
