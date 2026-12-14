@@ -65,11 +65,31 @@ fn a_missing_month_is_reported() {
 }
 
 #[test]
-fn a_cell_without_rain_data_has_no_anomaly() {
+fn a_cell_without_rain_data_takes_the_mean_of_the_others() {
+    let m: Vec<Monthly> = months(2008..=2019, &[(2019, 6, 0.0)])
+        .into_iter()
+        .map(|r| Monthly {
+            values: vec![r.values[0], r.values[0], f32::NAN],
+            ..r
+        })
+        .collect();
+    let all = rain_covariates(&m, 3, 2012, Week::new(2019, 51)).unwrap();
+    for c in &all {
+        let week = Week::new(2019, 30);
+        assert_eq!(c.value(2, week), c.value(0, week), "{}", c.name);
+    }
+}
+
+#[test]
+fn a_month_that_is_mostly_empty_is_an_error() {
     let mut m = months(2008..=2019, &[]);
-    m.iter_mut().for_each(|r| r.values[0] = f32::NAN);
-    assert_eq!(value(&m, "rain_anomaly_3m", Week::new(2019, 30)), 0.0);
-    assert_eq!(value(&m, "rain_log_3m", Week::new(2019, 30)), 0.0);
+    m.iter_mut()
+        .filter(|r| (r.year, r.month) == (2015, 4))
+        .for_each(|r| r.values[0] = f32::NAN);
+    let e = rain_covariates(&m, 1, 2012, Week::new(2019, 51))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("2015-04"), "{e}");
 }
 
 #[test]

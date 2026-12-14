@@ -50,6 +50,9 @@ pub(crate) fn season_anomaly(panel: &Panel, clim: &[f64], week: Week) -> f64 {
     let (mut observed, mut expected) = (0.0, 0.0);
     for back in 1..=4 {
         let w = Week(week.0 - back);
+        if !panel.observed(w) {
+            continue;
+        }
         for c in 0..panel.cells().len() {
             observed += f64::from(u8::from(panel.fired(c, w)));
             expected += clim[c * 52 + w.of_year() as usize];

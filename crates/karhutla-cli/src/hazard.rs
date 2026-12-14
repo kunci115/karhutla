@@ -104,12 +104,13 @@ fn load(
     let (Some(first), Some(last)) = (years.clone().min(), years.max()) else {
         return Err("no detections left after filtering".into());
     };
-    let panel = Panel::build(
+    let mut panel = Panel::build(
         &loaded.detections,
         first..=domain_end,
         first,
         forecast_week.map_or(last, |w| w.year()).max(last),
     );
+    panel.set_observed(loaded.days);
     let mut covariates = Vec::new();
     if let Some(path) = &input.peat {
         covariates.push(peat_share(path, &panel)?);
@@ -259,6 +260,7 @@ fn run_backtest(args: &BacktestArgs) -> Result<(), CliError> {
     let document = json!({
         "library_version": env!("CARGO_PKG_VERSION"),
         "seed": args.seed,
+        "filter": filters(&args.input),
         "inputs": data.inputs,
         "result": report,
     });
@@ -331,6 +333,7 @@ fn run_predict(args: &PredictArgs) -> Result<(), CliError> {
 
     let data = load(&args.input, &args.monthly, fit_end, Some(args.date))?;
     check_features(result, &data.covariates)?;
+    check_same_setup(&report, &args.input, &data)?;
     let probabilities = forecast(
         &data.panel,
         &data.covariates,
@@ -386,6 +389,49 @@ fn check_features(result: &Value, covariates: &[Covariate]) -> Result<(), CliErr
         )
         .into())
     }
+}
+
+fn filters(input: &InputArgs) -> Value {
+    json!({
+        "keep_low_confidence": input.keep_low_confidence,
+        "bbox": input.bbox.map(|b| [b.west, b.south, b.east, b.north]),
+    })
+}
+
+/// The settings in a report only hold for the same filters, cells, history and
+/// monthly sources.
+fn check_same_setup(report: &Value, input: &InputArgs, data: &Data) -> Result<(), CliError> {
+    if report["filter"] != filters(input) {
+        return Err(format!(
+            "the backtest used other filters (--bbox and keeping low-confidence \
+             detections): {}",
+            report["filter"]
+        )
+        .into());
+    }
+    let result = &report["result"];
+    let (cells, first) = (data.panel.cells().len(), data.panel.first_year());
+    if result["cells"] != json!(cells) || result["first_year"] != json!(first) {
+        return Err(format!(
+            "the backtest had {} cells and history from {}, this run has {cells} and {first}; \
+             pass the same years of detections",
+            result["cells"], result["first_year"]
+        )
+        .into());
+    }
+    let before = report["inputs"].as_array().map_or(&[][..], Vec::as_slice);
+    for file in data.inputs.iter().filter(|f| f.file_name.ends_with(".tif")) {
+        let changed = before
+            .iter()
+            .any(|b| b["file_name"] == json!(file.file_name))
+            && !before.iter().any(|b| {
+                b["file_name"] == json!(file.file_name) && b["sha256"] == json!(file.sha256)
+            });
+        if changed {
+            return Err(format!("{} is not the file the backtest used", file.file_name).into());
+        }
+    }
+    Ok(())
 }
 
 fn week_start(week: Week) -> String {

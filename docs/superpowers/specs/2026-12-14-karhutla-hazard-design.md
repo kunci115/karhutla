@@ -70,3 +70,12 @@ selisih kecil antar tahap tidak dibaca sebagai perbaikan yang pasti.
   perlu data NRT, yang belum diuji.
 - Awan dan asap membuat deteksi terlewat, jadi "tidak ada hotspot" bukan
   bukti tidak ada api.
+
+## Perubahan setelah peninjauan (2026-12-14)
+
+- Deret >= 4 hari tanpa deteksi sama sekali dianggap data hilang (S-NPP mati
+  26 Juli - 11 Agustus 2022). Minggu yang sebagian besar hilang tidak dipakai
+  untuk fit, skor, maupun klimatologi.
+- Backtest menolak data dengan celah > 20 hari; predict menolak data yang tidak
+  mencakup minggu sebelumnya, atau filter/sel/riwayat/berkas bulanan yang beda.
+- Sel tanpa data hujan/cuaca memakai rata-rata sel lain.

@@ -4,6 +4,7 @@ use karhutla_core::{BBox, Catalog, CellSampler, Detection, FilterReport};
 use karhutla_events::{annotate, filter, FilterConfig, SpaceTimeLinker};
 use karhutla_io::{read_firms, InputHash, Raster};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 pub type CliError = Box<dyn std::error::Error>;
@@ -69,6 +70,8 @@ pub struct Loaded {
     pub report: FilterReport,
     pub filter_config: FilterConfig,
     pub inputs: Vec<InputHash>,
+    /// Days with any detection in the files, before filtering.
+    pub days: BTreeSet<i64>,
 }
 
 impl InputArgs {
@@ -97,12 +100,14 @@ impl InputArgs {
             bbox: self.bbox,
             ..Default::default()
         };
+        let days = all.iter().map(|d| d.time.day()).collect();
         let (detections, report) = filter(all, &filter_config);
         Ok(Loaded {
             detections,
             report,
             filter_config,
             inputs,
+            days,
         })
     }
 }

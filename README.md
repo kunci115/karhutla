@@ -71,6 +71,10 @@ karhutla hazard predict --input ... --report out/report.json \
 from. The rain, VPD and wind directories hold one GeoTIFF per month, with names
 ending in `YYYY.MM.tif`.
 
+Pass whole yearly FIRMS files, including low-confidence rows, and narrow the
+region with `--bbox`: days without any detection in the files are read as
+satellite outages, and long ones stop the run.
+
 Reference events are `lat,lon,date,event_id`, one row per burned pixel.
 Points are `lat,lon,burned` (0 or 1). Rasters are single-band 8-bit GeoTIFF in
 EPSG:4326 (monthly grids may be 32-bit float). See
@@ -98,10 +102,10 @@ is the improvement in Brier score over a seasonal climatology (0 means none).
 
 | Inputs | Skill 2022–2025 (95% interval) |
 |---|---|
-| hotspots + peat | 0.098 (0.070 to 0.129) |
-| + rain + weather | 0.099 (0.070 to 0.132) |
+| hotspots + peat | 0.095 (0.066 to 0.129) |
+| + rain + weather | 0.096 (0.066 to 0.131) |
 
-A modest gain: skill ranges from 0.05 to 0.21 by year, and monthly rain and
+A modest gain: skill ranges from 0.05 to 0.20 by year, and monthly rain and
 weather add almost nothing. Details are in
 [docs/validation-v0.2.md](docs/validation-v0.2.md).
 

@@ -29,6 +29,32 @@ where
     path
 }
 
+/// As `write`, then tagged with GDAL's "no data" value.
+fn write_nodata<C: colortype::ColorType>(name: &str, data: &[C::Inner], nodata: &str) -> PathBuf
+where
+    [C::Inner]: tiff::encoder::TiffValue,
+{
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let mut enc = TiffEncoder::new(std::fs::File::create(&path).unwrap()).unwrap();
+    let mut img = enc.new_image::<C>(4, 3).unwrap();
+    let tags = img.encoder();
+    tags.write_tag(Tag::ModelPixelScaleTag, &[0.5f64, 0.5, 0.0][..])
+        .unwrap();
+    tags.write_tag(
+        Tag::ModelTiepointTag,
+        &[0.0f64, 0.0, 0.0, 110.0, 0.0, 0.0][..],
+    )
+    .unwrap();
+    tags.write_tag(
+        Tag::GeoKeyDirectoryTag,
+        &[1u16, 1, 0, 1, 2048, 0, 1, 4326][..],
+    )
+    .unwrap();
+    tags.write_tag(Tag::GdalNodata, nodata).unwrap();
+    img.write_data(data).unwrap();
+    path
+}
+
 fn gray(name: &str) -> PathBuf {
     let data: Vec<u8> = (0..12).collect();
     write::<colortype::Gray8>(name, 4326, &data)
@@ -141,4 +167,13 @@ fn float_raster_samples_values_and_skips_nodata() {
     assert_eq!(r.sample(-0.25, 110.75), None, "not a number");
     assert_eq!(r.sample(5.0, 110.75), None, "outside");
     assert!(FloatRaster::read_window(&gray("bytes.tif"), WINDOW).is_err());
+}
+
+#[test]
+fn float_raster_honours_the_nodata_tag() {
+    let mut data = vec![2.0f32; 12];
+    data[1] = f32::MAX;
+    let path = write_nodata::<colortype::Gray32Float>("max.tif", &data, "3.4028234663852886e+38");
+    let r = FloatRaster::read_window(&path, WINDOW).unwrap();
+    assert_eq!(r.sample(-0.25, 110.75), None);
 }

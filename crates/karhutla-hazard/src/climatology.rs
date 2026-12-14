@@ -22,7 +22,7 @@ pub fn climatology(panel: &Panel, cfg: ClimConfig, year: i32) -> Vec<f64> {
     for y in panel.first_year()..year {
         for w in 0..52 {
             let week = Week::new(y, w);
-            if week < panel.start() || week > panel.end() {
+            if !panel.observed(week) {
                 continue;
             }
             seen[w as usize] += 1;

@@ -61,6 +61,23 @@ fn rain_ratio(months: &BTreeMap<i32, &[f32]>, c: usize, end: i32, length: i32) -
     }
 }
 
+/// Cells without data, such as a small island, take the mean of the others.
+fn filled(m: &Monthly, name: &str) -> Result<Vec<f32>, HazardError> {
+    let known = m.values.iter().filter(|v| v.is_finite());
+    let (sum, n) = known.fold((0.0f64, 0usize), |(s, n), &v| (s + f64::from(v), n + 1));
+    if n * 2 < m.values.len() || n == 0 {
+        return Err(HazardError::Data(format!(
+            "{name} for {:04}-{:02} has no data for most cells",
+            m.year, m.month
+        )));
+    }
+    let mean = (sum / n as f64) as f32;
+    Ok(m.values
+        .iter()
+        .map(|&v| if v.is_finite() { v } else { mean })
+        .collect())
+}
+
 /// Check the months, then fill one covariate per name, week by week. `needed`
 /// is how many months back from the last complete one each week reads.
 fn weekly<const N: usize>(
@@ -79,8 +96,9 @@ fn weekly<const N: usize>(
                 "monthly data does not match the cells".into(),
             ));
         }
-        months.insert(index(m.year, m.month), m.values.as_slice());
+        months.insert(index(m.year, m.month), filled(m, &names[0])?);
     }
+    let months: BTreeMap<i32, &[f32]> = months.iter().map(|(&k, v)| (k, v.as_slice())).collect();
     let origin = Week::new(first_year, 0);
     let weeks = (until.0 - origin.0 + 1).max(0) as usize;
     let mut values = vec![vec![0.0f32; cells * weeks]; N];

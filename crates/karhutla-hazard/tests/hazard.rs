@@ -214,7 +214,8 @@ fn bootstrap_interval_depends_only_on_the_seed() {
 #[test]
 fn backtest_beats_climatology_when_fire_persists() {
     let d = persistent(2012..=2021);
-    let p = Panel::build(&d, 2012..=2016, 2012, 2021);
+    let mut p = Panel::build(&d, 2012..=2016, 2012, 2021);
+    p.set_observed(days("2012-01-01", "2021-12-31"));
     let splits = Splits {
         fit: 2015..=2017,
         validation: 2018..=2019,
@@ -240,9 +241,90 @@ fn forecast_refuses_weeks_beyond_the_data() {
         half_window: 1,
         strength: 3.0,
     };
-    let next = Week(p.end().0 + 1);
+    let mut p = p;
+    p.set_observed(days("2012-01-01", "2018-12-31"));
+    let next = week_of("2019-01-01");
     let out = forecast(&p, &[], cfg, 0.01, 2015, next).unwrap();
     assert_eq!(out.len(), p.cells().len());
     assert!(out.iter().all(|v| *v > 0.0 && *v < 1.0));
     assert!(forecast(&p, &[], cfg, 0.01, 2015, Week(next.0 + 1)).is_err());
+}
+
+fn day(date: &str) -> i64 {
+    UtcMinutes::parse(date, "0000").unwrap().day()
+}
+
+fn days(from: &str, to: &str) -> Vec<i64> {
+    (day(from)..=day(to)).collect()
+}
+
+fn splits() -> Splits {
+    Splits {
+        fit: 2015..=2017,
+        validation: 2018..=2019,
+        test: 2020..=2021,
+    }
+}
+
+#[test]
+fn backtest_refuses_data_that_stops_inside_the_last_test_year() {
+    let d: Vec<Detection> = persistent(2012..=2021)
+        .into_iter()
+        .filter(|d| d.time.day() < day("2021-01-20"))
+        .collect();
+    let p = Panel::build(&d, 2012..=2016, 2012, 2021);
+    let e = backtest(&p, &[], &splits(), 1).unwrap_err().to_string();
+    assert!(e.contains("without data"), "{e}");
+}
+
+#[test]
+fn backtest_refuses_a_long_stretch_without_data() {
+    let mut p = Panel::build(&persistent(2012..=2021), 2012..=2016, 2012, 2021);
+    let mut seen = days("2012-01-01", "2021-12-31");
+    seen.retain(|&v| !(day("2016-03-01")..day("2016-04-10")).contains(&v));
+    p.set_observed(seen);
+    let e = backtest(&p, &[], &splits(), 1).unwrap_err().to_string();
+    assert!(e.contains("without data"), "{e}");
+}
+
+#[test]
+fn weeks_the_satellite_missed_are_not_scored() {
+    let mut p = Panel::build(&persistent(2012..=2021), 2012..=2016, 2012, 2021);
+    let mut seen = days("2012-01-01", "2021-12-31");
+    // Weeks 30 and 31 of 2020 (day of year 211 to 224).
+    seen.retain(|&v| !(day("2020-07-29")..day("2020-08-12")).contains(&v));
+    p.set_observed(seen);
+    assert!(!p.observed(Week::new(2020, 30)));
+    assert!(!p.observed(Week::new(2020, 31)));
+    assert!(p.observed(Week::new(2020, 29)));
+    let r = backtest(&p, &[], &splits(), 1).unwrap();
+    assert_eq!(r.overall.rows, 30 * (52 * 2 - 2));
+    assert_eq!(r.unobserved_weeks, 2);
+    assert_eq!(r.first_year, 2012);
+}
+
+#[test]
+fn forecast_needs_data_up_to_the_end_of_the_week_before() {
+    let mut p = Panel::build(&persistent(2012..=2019), 2012..=2016, 2012, 2019);
+    let cfg = ClimConfig {
+        half_window: 1,
+        strength: 3.0,
+    };
+    let target = week_of("2019-09-17");
+    p.set_observed(days("2012-01-01", "2019-09-11"));
+    assert!(forecast(&p, &[], cfg, 0.01, 2015, target).is_err());
+    p.set_observed(days("2012-01-01", "2019-09-16"));
+    assert!(forecast(&p, &[], cfg, 0.01, 2015, target).is_ok());
+}
+
+#[test]
+fn forecast_refuses_years_that_chose_the_cells_or_history_that_is_too_short() {
+    let p = Panel::build(&persistent(2012..=2019), 2012..=2016, 2012, 2019);
+    let cfg = ClimConfig {
+        half_window: 1,
+        strength: 3.0,
+    };
+    assert!(forecast(&p, &[], cfg, 0.01, 2015, week_of("2016-09-01")).is_err());
+    let short = Panel::build(&persistent(2016..=2019), 2016..=2016, 2016, 2019);
+    assert!(forecast(&short, &[], cfg, 0.01, 2015, week_of("2018-09-01")).is_err());
 }

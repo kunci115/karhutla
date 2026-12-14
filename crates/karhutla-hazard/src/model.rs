@@ -11,6 +11,8 @@ use std::ops::RangeInclusive;
 const HALF_WINDOWS: [i32; 7] = [0, 1, 2, 3, 4, 6, 8];
 const STRENGTHS: [f64; 6] = [1.0, 3.0, 10.0, 30.0, 100.0, 300.0];
 const RIDGES: [f64; 6] = [1e-4, 1e-2, 1.0, 100.0, 1000.0, 10000.0];
+/// A longer hole than any satellite outage so far: files are missing or cut.
+const MAX_GAP_DAYS: i64 = 20;
 
 /// Year ranges, in order and without overlap.
 #[derive(Debug, Clone, Serialize)]
@@ -36,6 +38,8 @@ pub struct Score {
 pub struct Report {
     pub cells: usize,
     pub outside_domain_detections: usize,
+    pub unobserved_weeks: usize,
+    pub first_year: i32,
     pub splits: Splits,
     pub climatology: ClimConfig,
     pub ridge: f64,
@@ -89,8 +93,10 @@ fn year_rows(
                 y: Vec::new(),
                 clim: Vec::new(),
             };
-            for w in 0..52 {
-                week_rows(panel, &clim, covariates, Week::new(year, w), &mut rows);
+            for week in (0..52).map(|w| Week::new(year, w)) {
+                if panel.observed(week) {
+                    week_rows(panel, &clim, covariates, week, &mut rows);
+                }
             }
             rows
         })
@@ -125,6 +131,9 @@ fn choose_climatology(panel: &Panel, years: RangeInclusive<i32>) -> ClimConfig {
                 let clim = climatology(panel, cfg, year);
                 for c in 0..panel.cells().len() {
                     for w in 0..52 {
+                        if !panel.observed(Week::new(year, w)) {
+                            continue;
+                        }
                         let y = panel.fired(c, Week::new(year, w));
                         let d = clim[c * 52 + w as usize] - f64::from(u8::from(y));
                         sum += d * d;
@@ -188,10 +197,12 @@ pub fn backtest(
             "years must run: history, fit, validation, test".into(),
         ));
     }
-    if Week::new(*splits.test.end(), 0) > panel.end() {
-        return Err(HazardError::Data(
-            "the data ends before the last test year".into(),
-        ));
+    let gap = panel.longest_gap(Week::new(*splits.test.end(), 51).days().end - 1);
+    if gap > MAX_GAP_DAYS {
+        return Err(HazardError::Data(format!(
+            "{gap} days in a row without data: the input must cover every day up to the end \
+             of the last test year (choose a region with a bounding box, not by cutting files)"
+        )));
     }
     let k = FEATURES.len() + covariates.len();
     let cfg = choose_climatology(panel, splits.validation.clone());
@@ -251,6 +262,13 @@ pub fn backtest(
     Ok(Report {
         cells,
         outside_domain_detections: panel.outside_domain(),
+        unobserved_weeks: [&splits.fit, &splits.validation, &splits.test]
+            .into_iter()
+            .flat_map(|years| years.clone())
+            .flat_map(|year| (0..52).map(move |w| Week::new(year, w)))
+            .filter(|&week| !panel.observed(week))
+            .count(),
+        first_year: panel.first_year(),
         splits: splits.clone(),
         climatology: cfg,
         ridge,
@@ -264,7 +282,7 @@ pub fn backtest(
 }
 
 /// Probability per cell for `week`, from a model fitted on `fit_from` up to the
-/// year before `week`. The week may be at most one past the last data.
+/// year before `week`. The data must run to the end of the week before.
 pub fn forecast(
     panel: &Panel,
     covariates: &[Covariate],
@@ -273,15 +291,19 @@ pub fn forecast(
     fit_from: i32,
     week: Week,
 ) -> Result<Vec<f64>, HazardError> {
-    if week.0 > panel.end().0 + 1 {
+    let previous = Week(week.0 - 1);
+    if !panel.observed(previous) || panel.last_day() < week.days().start - 2 {
         return Err(HazardError::Data(
-            "the data must reach the week before the forecast week".into(),
+            "the data must cover the whole week before the forecast week".into(),
         ));
     }
-    if week.year() <= fit_from {
+    let earliest = fit_from.max(panel.domain_end()) + 1;
+    if week.year() < earliest {
+        return Err(HazardError::Data(format!("forecasts start in {earliest}")));
+    }
+    if panel.first_year() >= fit_from {
         return Err(HazardError::Data(format!(
-            "forecasts start in {}",
-            fit_from + 1
+            "the history must start before {fit_from}"
         )));
     }
     let fit = joined(&year_rows(

@@ -43,7 +43,7 @@ struct Image {
     origin: (f64, f64),
     /// Degrees per pixel, both positive.
     scale: (f64, f64),
-    nodata: Option<u8>,
+    nodata: Option<f64>,
     name: String,
 }
 
@@ -203,7 +203,7 @@ struct Window<T> {
     cols: Range<u32>,
     rows: Range<u32>,
     data: Vec<T>,
-    nodata: Option<u8>,
+    nodata: Option<f64>,
 }
 
 impl<T: Pixel> Window<T> {
@@ -257,7 +257,9 @@ impl Raster {
 
 impl CellSampler for Raster {
     fn sample(&self, lat: f64, lon: f64) -> Option<u8> {
-        self.0.at(lat, lon).filter(|&v| self.0.nodata != Some(v))
+        self.0
+            .at(lat, lon)
+            .filter(|&v| self.0.nodata != Some(f64::from(v)))
     }
 }
 
@@ -269,8 +271,11 @@ impl FloatRaster {
         Window::read(path, bbox).map(Self)
     }
 
-    /// Negative and non-finite values mark missing data.
+    /// The file's "no data" value, negative and non-finite values mark missing data.
     pub fn sample(&self, lat: f64, lon: f64) -> Option<f32> {
-        self.0.at(lat, lon).filter(|v| v.is_finite() && *v >= 0.0)
+        let nodata = self.0.nodata.map(|v| v as f32);
+        self.0
+            .at(lat, lon)
+            .filter(|&v| v.is_finite() && v >= 0.0 && nodata != Some(v))
     }
 }

@@ -25,20 +25,20 @@ removes. 0 means no better than climatology, 1 is perfect.
 
 | Inputs | Validation 2019–2021 | Test 2022–2025 (95% interval) |
 |---|---|---|
-| hotspots + peat | 0.127 | 0.098 (0.070 to 0.129) |
-| + rain | 0.130 | 0.099 (0.070 to 0.131) |
-| + rain, vapour pressure deficit, wind | 0.131 | 0.099 (0.070 to 0.132) |
+| hotspots + peat | 0.127 | 0.095 (0.066 to 0.129) |
+| + rain | 0.130 | 0.095 (0.065 to 0.131) |
+| + rain, vapour pressure deficit, wind | 0.131 | 0.096 (0.066 to 0.131) |
 
 | Test year | hotspots + peat | + rain | + rain and weather |
 |---|---|---|---|
-| 2022 | 0.202 | 0.205 | 0.206 |
+| 2022 | 0.192 | 0.195 | 0.196 |
 | 2023 | 0.078 | 0.074 | 0.075 |
-| 2024 | 0.052 | 0.056 | 0.056 |
-| 2025 | 0.079 | 0.081 | 0.082 |
+| 2024 | 0.047 | 0.051 | 0.052 |
+| 2025 | 0.081 | 0.083 | 0.084 |
 
 ## Reading
 
-- The model beats climatology in all four test years, by 5 to 21 %.
+- The model beats climatology in all four test years, by 5 to 20 %.
 - **Rain and weather add almost nothing here**: about 0.001 of skill, and 2023
   gets slightly worse. No interval was computed for the difference between
   inputs, so these runs do not show that the extra data helps at all.
@@ -47,15 +47,41 @@ removes. 0 means no better than climatology, 1 is perfect.
   Daily or forecast weather was not tried, so this says nothing against weather
   in general.
 - Simplest recommendation: use hotspots and peat.
-- Reliability is reasonable. Forecasts between 0.05 and 0.3 are low by 1 to 4
-  points; forecasts between 0.5 and 0.9 are high by 3 to 4 points.
+- Reliability, for hotspots + peat: forecasts below 0.02 (53 % of rows) are 1.6
+  to 1.8 times the observed rate; between 0.1 and 0.3 they are about 3 points
+  low; between 0.5 and 0.9 they are 4 to 6 points high.
+
+## Missing satellite days
+
+S-NPP delivered nothing from 26 July to 11 August 2022, in the fire season, and
+had shorter breaks in 2024. A run of four or more days without any detection in
+the input files is treated as missing data. Weeks that are mostly missing (5 of
+them in 2015–2025) are not fitted or scored, and do not count in the
+climatology. Features just after a break still see too few hotspots.
+
+A run stops if the data have more than 20 days in a row without any detection,
+or end that long before the last test year does: that means files are missing or
+cut. Give whole national files and choose a region with `--bbox`.
+
+## Forecasting
+
+`hazard predict` takes the settings from a report, but **refits** the model on
+every year before the forecast year. The backtest scored one model, fitted up to
+2021, so the scores above are not measured for that yearly refit. It refuses
+data that do not cover the week before, years up to the end of the fit years,
+and filters, cells, history or monthly files that differ from the backtest.
 
 ## Caveats
 
 - The test years were scored more than once: the range of ridge and climatology
-  settings was widened after a first run had already scored them (0.098 before
-  and after), and then three input sets were compared on them. Every setting
-  was still chosen on validation years only.
+  settings was widened after a first run had already scored them, missing
+  satellite weeks were removed after a review, and three input sets were
+  compared on them. Every setting was still chosen on validation years only.
+- The domain (cells with a hotspot in 2012–2018) includes the fit years
+  2015–2018, so training rows are slightly conditioned on later fires. The test
+  years are not affected.
+- Monthly values are assumed to be available the day the month ends. Final
+  CHIRPS appears weeks later, so real use would do no better than shown.
 - Four test years hold few independent fire seasons. 2015 and 2019, the large
   haze years, are in fitting and validation, not in the test.
 - Only S-NPP is used, so that the sensor mix is the same in every year.
@@ -67,7 +93,7 @@ removes. 0 means no better than climatology, 1 is perfect.
 ## Reproducibility
 
 The reports are byte-identical at 1 and 10 threads on the same machine. A run
-takes 5 to 13 seconds and at most 1.7 GB of memory.
+takes 7 to 15 seconds on 10 threads and at most 1.7 GB of memory.
 
 ## Commands
 

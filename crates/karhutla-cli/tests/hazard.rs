@@ -22,6 +22,20 @@ fn write_input(path: &Path) {
             }
         }
     }
+    // One dropped-by-filter row a day shows the satellite was looking.
+    for year in 2012..=2021 {
+        for day in 0..366 {
+            let (month, dom) = month_day(day);
+            if (month, dom) == (12, 31) && day > 364 && year % 4 != 0 {
+                continue;
+            }
+            writeln!(
+                text,
+                "-2.05,110.05,330,0.4,0.4,{year}-{month:02}-{dom:02},0600,N,VIIRS,l,2,290,1.0,D,0"
+            )
+            .unwrap();
+        }
+    }
     std::fs::write(path, text).unwrap();
 }
 
@@ -261,5 +275,88 @@ fn weather_directories_add_their_own_features() {
     for name in ["vpd_anomaly_1m", "wind_mean_1m"] {
         assert!(json.contains(name), "{name}: {json}");
     }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn predict_refuses_inputs_that_differ_from_the_backtest() {
+    let dir = std::env::temp_dir().join(format!("karhutla-differ-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    write_input(&dir.join("firms.csv"));
+    write_rain(&dir.join("rain"));
+    let path = |name: &str| dir.join(name).to_str().unwrap().to_string();
+    let (input, rain, report) = (path("firms.csv"), path("rain"), path("bt/report.json"));
+    let run = karhutla(&[
+        "hazard",
+        "backtest",
+        "--input",
+        &input,
+        "--rain",
+        &rain,
+        "--out",
+        &path("bt"),
+        "--fit",
+        "2015:2017",
+        "--validation",
+        "2018:2019",
+        "--test",
+        "2020:2021",
+    ]);
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let predict = |input: &str, extra: &[&str]| {
+        let out = path("p");
+        let mut args = vec![
+            "hazard",
+            "predict",
+            "--input",
+            input,
+            "--out",
+            &out,
+            "--date",
+            "2021-06-01",
+            "--report",
+            &report,
+            "--rain",
+            &rain,
+        ];
+        args.extend_from_slice(extra);
+        let run = karhutla(&args);
+        (
+            run.status.code(),
+            String::from_utf8_lossy(&run.stderr).to_string(),
+        )
+    };
+    let (code, message) = predict(&input, &[]);
+    assert_eq!(code, Some(0), "{message}");
+
+    let (code, message) = predict(&input, &["--keep-low-confidence"]);
+    assert_eq!(code, Some(2));
+    assert!(message.contains("low-confidence"), "{message}");
+
+    let text = std::fs::read_to_string(dir.join("firms.csv")).unwrap();
+    let short: Vec<&str> = text
+        .lines()
+        .enumerate()
+        .filter(|(i, l)| *i == 0 || !(l.contains(",2012-") || l.contains(",2013-")))
+        .map(|(_, l)| l)
+        .collect();
+    std::fs::write(dir.join("short.csv"), short.join("\n") + "\n").unwrap();
+    let (code, message) = predict(&path("short.csv"), &[]);
+    assert_eq!(code, Some(2));
+    assert!(message.contains("2012"), "{message}");
+
+    // A monthly file with the same name but other content is another source.
+    std::fs::copy(
+        dir.join("rain/chirps_2008.02.tif"),
+        dir.join("rain/chirps_2008.01.tif"),
+    )
+    .unwrap();
+    let (code, message) = predict(&input, &[]);
+    assert_eq!(code, Some(2));
+    assert!(message.contains("chirps_2008.01.tif"), "{message}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
