@@ -9,9 +9,16 @@ Nothing here is committed; everything lands in `data/`.
 | Gaveau et al. 2019 reference points ([Zenodo 4551243](https://zenodo.org/records/4551243)) | manual download | CC BY 4.0 | none |
 | Peat-ML peatland fraction, ~5 arc-minutes ([Zenodo 5794336](https://zenodo.org/records/5794336)) | `scripts/prepare_peat.sh` | CC BY 4.0 | none |
 | ESA WorldCover 2020 v100 | `scripts/prepare_landcover.sh` | CC BY 4.0 | none |
+| FIRMS VIIRS 375 m, S-NPP, every year 2012–2025 (hazard model) | `scripts/fetch_history.sh` | NASA open data; cite FIRMS | none |
+| CHIRPS v2.0 monthly rainfall, subset by the [IRI Data Library](https://iridl.ldeo.columbia.edu) | `scripts/fetch_rain.sh` | public domain | none |
+| ERA5 from [ARCO-ERA5](https://github.com/google-research/arco-era5), for vapour pressure deficit and wind | `scripts/fetch_weather.sh` | Copernicus licence; credit ECMWF/Copernicus | none |
 | MCD64A1 burned area, for reference events | see below | NASA open data | none |
 
-`prepare_*` scripts need GDAL.
+`prepare_*`, `fetch_rain.sh` and `fetch_weather.sh` need GDAL.
+
+The weather script downloads about 8 GB, because each value read transfers a
+whole global field, and keeps about 200 MB. Commands for the hazard runs are in
+[validation-v0.2.md](validation-v0.2.md).
 
 ## Reproduce the runs
 

@@ -6,12 +6,13 @@
   <a href="https://github.com/kunci115/karhutla/actions/workflows/ci.yml"><img src="https://github.com/kunci115/karhutla/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <img src="https://img.shields.io/badge/rust-stable-orange" alt="Rust stable">
   <img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue" alt="MIT or Apache-2.0">
-  <img src="https://img.shields.io/badge/status-v0.1-yellow" alt="v0.1">
+  <img src="https://img.shields.io/badge/status-v0.2-yellow" alt="v0.2">
 </p>
 
 *Karhutla* (**ke**ba**kar**an **hut**an dan **la**han) is the Indonesian term for
 forest and land fires. This library turns satellite fire detections into fire
-events, and checks them against reference data.
+events, checks them against reference data, and estimates the weekly
+probability of fire.
 
 ```mermaid
 flowchart LR
@@ -27,6 +28,8 @@ flowchart LR
 - **Event catalog** from hotspots, with optional peat and land-cover attributes.
 - **Calibration** of the linking radius and time gap against reference events.
 - **Validation** against a burned-area map and labelled points.
+- **Weekly fire probability** per 0.1° cell, backtested against a seasonal
+  climatology, with optional rain and weather inputs.
 - **Deterministic:** the same input and configuration give the same bytes at any
   thread count and row order.
 - **Pure Rust** library and CLI, with no system GIS libraries to install.
@@ -55,11 +58,23 @@ karhutla calibrate --input firms.csv --reference reference.csv --out out/
 karhutla validate --input firms.csv --burned burned.tif \
   --bbox 110.7,-3.6,115.9,0.8 --out out/ \
   [--reference reference.csv] [--points points.csv] [--peat peat.tif]
+
+# Weekly fire probability: backtest, then forecast one week
+karhutla hazard backtest --input 2012.csv --input 2013.csv ... --out out/ \
+  [--peat peat.tif] [--rain dir/] [--vpd dir/] [--wind dir/] \
+  [--fit 2015:2018] [--validation 2019:2021] [--test 2022:2025]
+karhutla hazard predict --input ... --report out/report.json \
+  --date 2025-09-15 --out forecast/
 ```
+
+`predict` needs the same kinds of input as the backtest it takes its settings
+from. The rain, VPD and wind directories hold one GeoTIFF per month, with names
+ending in `YYYY.MM.tif`.
 
 Reference events are `lat,lon,date,event_id`, one row per burned pixel.
 Points are `lat,lon,burned` (0 or 1). Rasters are single-band 8-bit GeoTIFF in
-EPSG:4326. See [docs/data.md](docs/data.md) for where the data comes from.
+EPSG:4326 (monthly grids may be 32-bit float). See
+[docs/data.md](docs/data.md) for where the data comes from.
 
 ## Tested on Indonesian fires
 
@@ -76,6 +91,20 @@ This is agreement between two algorithms, not field truth, and the ranking
 changes with the reference settings. Details are in
 [docs/validation-v0.1.md](docs/validation-v0.1.md).
 
+### Weekly fire probability
+
+Fitted on 2015–2018, settings chosen on 2019–2021, scored on 2022–2025. Skill
+is the improvement in Brier score over a seasonal climatology (0 means none).
+
+| Inputs | Skill 2022–2025 (95% interval) |
+|---|---|
+| hotspots + peat | 0.098 (0.070 to 0.129) |
+| + rain + weather | 0.099 (0.070 to 0.132) |
+
+A modest gain: skill ranges from 0.05 to 0.21 by year, and monthly rain and
+weather add almost nothing. Details are in
+[docs/validation-v0.2.md](docs/validation-v0.2.md).
+
 ## Limits
 
 - **Event grouping depends on what you compare it with.** Against tighter
@@ -87,11 +116,13 @@ changes with the reference settings. Details are in
 - Grouping is space-time connectivity, so in severe haze seasons a chain of
   detections can merge separate fires. Check the largest event.
 - MODIS hotspot files are not supported yet.
+- The fire probability is the chance of a **hotspot** in a cell during a week,
+  not of damage or burned area. It is a research backtest, not a warning system.
 
 ## Roadmap
 
 - [x] **Events:** fire-event tracking from satellite hotspots (v0.1)
-- [ ] **Hazard:** empirical probability of fire (v0.2)
+- [x] **Hazard:** empirical probability of fire (v0.2)
 - [ ] **Spread:** physical fire spread (v0.3)
 - [ ] **Loss:** loss engine for catastrophe risk
 
@@ -103,6 +134,7 @@ changes with the reference settings. Details are in
 | `karhutla-io` | readers and writers |
 | `karhutla-events` | event grouping |
 | `karhutla-validate` | validation and calibration metrics |
+| `karhutla-hazard` | weekly fire probability and its backtest |
 | `karhutla-cli` | the `karhutla` command |
 
 ## License

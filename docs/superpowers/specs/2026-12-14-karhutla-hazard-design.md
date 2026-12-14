@@ -15,7 +15,7 @@ satu deteksi hotspot vegetasi pada minggu depan? Peluang ini tentang
 | Tahap | Tambahan fitur | Data | Akun |
 | --- | --- | --- | --- |
 | 1 | riwayat hotspot, gambut | FIRMS S-NPP 2012–2025, Peat-ML | tidak |
-| 2 | anomali curah hujan | curah hujan terbuka (CHIRPS; cadangan ERA5) | tidak |
+| 2 | anomali curah hujan | curah hujan terbuka (CHIRPS v2.0 lewat IRI Data Library; server CHC v3.0 terlalu lambat) | tidak |
 | 3 | suhu, kelembapan, angin | ERA5 di bucket publik ARCO-ERA5 | tidak |
 
 Tiap tahap dibandingkan dengan tahap sebelumnya dan dengan klimatologi.
