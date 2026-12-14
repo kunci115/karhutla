@@ -16,6 +16,7 @@ karhutla-validate = { path = "../karhutla-validate", version = "0.1.0" }
 csv = "1"
 karhutla-events = { path = "../karhutla-events", version = "0.1.0" }
 karhutla-hazard = { path = "../karhutla-hazard", version = "0.1.0" }
+karhutla-spread = { path = "../karhutla-spread", version = "0.1.0" }
 clap = { version = "4", features = ["derive"] }
 rayon = "1"
 serde = { version = "1", features = ["derive"] }

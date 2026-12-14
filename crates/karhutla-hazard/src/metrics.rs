@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Mean squared difference between probability and outcome.
 pub fn brier(p: &[f64], y: &[bool]) -> f64 {
@@ -34,7 +34,7 @@ pub fn skill(score: f64, reference: f64) -> f64 {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReliabilityBin {
     pub from: f64,
     pub to: f64,

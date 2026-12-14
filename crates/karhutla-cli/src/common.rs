@@ -1,6 +1,6 @@
 //! Arguments and loading shared by all commands.
 use clap::Args;
-use karhutla_core::{BBox, Catalog, CellSampler, Detection, FilterReport};
+use karhutla_core::{BBox, Catalog, CellSampler, Detection, FilterReport, UtcMinutes};
 use karhutla_events::{annotate, filter, FilterConfig, SpaceTimeLinker};
 use karhutla_io::{read_firms, InputHash, Raster};
 use sha2::{Digest, Sha256};
@@ -70,8 +70,8 @@ pub struct Loaded {
     pub report: FilterReport,
     pub filter_config: FilterConfig,
     pub inputs: Vec<InputHash>,
-    /// Days with any detection in the files, before filtering.
-    pub days: BTreeSet<i64>,
+    /// Times with any detection in the files, before filtering.
+    pub times: BTreeSet<UtcMinutes>,
 }
 
 impl InputArgs {
@@ -100,16 +100,32 @@ impl InputArgs {
             bbox: self.bbox,
             ..Default::default()
         };
-        let days = all.iter().map(|d| d.time.day()).collect();
+        let times = all.iter().map(|d| d.time).collect();
         let (detections, report) = filter(all, &filter_config);
         Ok(Loaded {
             detections,
             report,
             filter_config,
             inputs,
-            days,
+            times,
         })
     }
+}
+
+/// The filters that decide which detections a report was made from.
+pub fn filters(input: &InputArgs) -> serde_json::Value {
+    serde_json::json!({
+        "keep_low_confidence": input.keep_low_confidence,
+        "bbox": input.bbox.map(|b| [b.west, b.south, b.east, b.north]),
+    })
+}
+
+/// Year ranges written as first:last.
+pub fn parse_years(s: &str) -> Result<std::ops::RangeInclusive<i32>, String> {
+    s.split_once(':')
+        .and_then(|(a, b)| Some(a.parse().ok()?..=b.parse().ok()?))
+        .filter(|r| !r.is_empty() && *r.start() >= 1900 && *r.end() <= 2200)
+        .ok_or_else(|| "expected first:last years, such as 2015:2018".into())
 }
 
 /// Hash in blocks: rasters can be large.

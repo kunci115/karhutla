@@ -177,3 +177,15 @@ fn float_raster_honours_the_nodata_tag() {
     let r = FloatRaster::read_window(&path, WINDOW).unwrap();
     assert_eq!(r.sample(-0.25, 110.75), None);
 }
+
+#[test]
+fn float_raster_can_read_signed_quantities() {
+    let mut data = vec![-4.0f32; 12];
+    data[2] = f32::NAN;
+    let path = write::<colortype::Gray32Float>("wind.tif", 4326, &data);
+    let r = FloatRaster::read_window(&path, WINDOW).unwrap();
+    assert_eq!(r.signed(-0.25, 110.75), Some(-4.0));
+    assert_eq!(r.sample(-0.25, 110.75), None, "amounts are not negative");
+    assert_eq!(r.signed(-0.25, 111.25), None, "not a number");
+    assert_eq!(r.signed(5.0, 110.75), None, "outside");
+}

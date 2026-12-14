@@ -1,5 +1,5 @@
 //! `hazard backtest` and `hazard predict`.
-use crate::common::{hash, CliError, InputArgs};
+use crate::common::{filters, hash, parse_years, CliError, InputArgs};
 use clap::{Args, Subcommand};
 use karhutla_core::{BBox, CellSampler, UtcMinutes};
 use karhutla_hazard::{
@@ -110,7 +110,7 @@ fn load(
         first,
         forecast_week.map_or(last, |w| w.year()).max(last),
     );
-    panel.set_observed(loaded.days);
+    panel.set_observed(loaded.times.iter().map(|t| t.day()));
     let mut covariates = Vec::new();
     if let Some(path) = &input.peat {
         covariates.push(peat_share(path, &panel)?);
@@ -391,13 +391,6 @@ fn check_features(result: &Value, covariates: &[Covariate]) -> Result<(), CliErr
     }
 }
 
-fn filters(input: &InputArgs) -> Value {
-    json!({
-        "keep_low_confidence": input.keep_low_confidence,
-        "bbox": input.bbox.map(|b| [b.west, b.south, b.east, b.north]),
-    })
-}
-
 /// The settings in a report only hold for the same filters, cells, history and
 /// monthly sources.
 fn check_same_setup(report: &Value, input: &InputArgs, data: &Data) -> Result<(), CliError> {
@@ -438,13 +431,6 @@ fn week_start(week: Week) -> String {
     let first = UtcMinutes::parse(&format!("{:04}-01-01", week.year()), "0000").map_or(0, |t| t.0);
     let iso = UtcMinutes(first + i64::from(week.of_year()) * 7 * 1440).to_iso();
     iso[..10].to_string()
-}
-
-fn parse_years(s: &str) -> Result<RangeInclusive<i32>, String> {
-    s.split_once(':')
-        .and_then(|(a, b)| Some(a.parse().ok()?..=b.parse().ok()?))
-        .filter(|r| !r.is_empty() && *r.start() >= 1900 && *r.end() <= 2200)
-        .ok_or_else(|| "expected first:last years, such as 2015:2018".into())
 }
 
 fn parse_date(s: &str) -> Result<Week, String> {

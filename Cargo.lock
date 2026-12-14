@@ -418,6 +418,7 @@ dependencies = [
  "karhutla-events",
  "karhutla-hazard",
  "karhutla-io",
+ "karhutla-spread",
  "karhutla-validate",
  "rayon",
  "serde",
@@ -467,6 +468,19 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tiff",
+]
+
+[[package]]
+name = "karhutla-spread"
+version = "0.1.0"
+dependencies = [
+ "karhutla-core",
+ "karhutla-hazard",
+ "libm",
+ "rayon",
+ "serde",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]

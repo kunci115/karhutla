@@ -1,6 +1,7 @@
 mod calibrate;
 mod common;
 mod hazard;
+mod spread;
 mod validate;
 
 use clap::{Parser, Subcommand};
@@ -53,6 +54,11 @@ enum Command {
         #[command(subcommand)]
         command: hazard::Command,
     },
+    /// Where new hotspots appear near today's fires, a day ahead.
+    Spread {
+        #[command(subcommand)]
+        command: spread::Command,
+    },
 }
 
 fn run_events(input: &InputArgs, link: &LinkArgs) -> Result<(), CliError> {
@@ -94,6 +100,7 @@ fn main() -> ExitCode {
             .init_threads()
             .and_then(|()| validate::run(&input, &link, &against)),
         Command::Hazard { command } => hazard::run(&command),
+        Command::Spread { command } => spread::run(&command),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

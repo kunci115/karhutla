@@ -271,6 +271,15 @@ impl FloatRaster {
         Window::read(path, bbox).map(Self)
     }
 
+    /// A quantity that can be negative, such as a wind component. The file's
+    /// "no data" value and non-finite values mark missing data.
+    pub fn signed(&self, lat: f64, lon: f64) -> Option<f32> {
+        let nodata = self.0.nodata.map(|v| v as f32);
+        self.0
+            .at(lat, lon)
+            .filter(|&v| v.is_finite() && nodata != Some(v))
+    }
+
     /// The file's "no data" value, negative and non-finite values mark missing data.
     pub fn sample(&self, lat: f64, lon: f64) -> Option<f32> {
         let nodata = self.0.nodata.map(|v| v as f32);
