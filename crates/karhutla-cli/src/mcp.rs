@@ -87,7 +87,7 @@ fn tools() -> Value {
         },
         {
             "name": "area_report",
-            "description": "The hotspot history of one area from NASA FIRMS VIIRS 375 m data: for each year the number of hotspots, hotspot groups and the hectares under hotspots, the share of the area, the days without satellite data, the worst years ranked, and caveats to show next to the numbers. Hectares under hotspots are NOT burned area (2 to 3 times larger in validation), a group of hotspots is not a count of fires, and a return period longer than the record is the worst year seen, not a forecast.",
+            "description": "The hotspot history of one area from NASA FIRMS VIIRS 375 m data: for each year the number of hotspots, hotspot groups and the hectares under hotspots, the share of the area, the days without satellite data, the worst years ranked, and caveats to show next to the numbers. Hectares under hotspots are NOT burned area (2 to 3 times larger in Indonesia, about half in a Brazil check), a group of hotspots is not a count of fires, and a return period longer than the record is the worst year seen, not a forecast.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

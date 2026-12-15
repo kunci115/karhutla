@@ -72,6 +72,8 @@ outages; read the field with that in mind.
 - Events are groups of hotspots close in space and time, not a count of fires.
 - Against mapped burned area in Indonesia the footprint was 2 to 3 times larger
   and still missed about a quarter of what burned (`docs/validation-v0.1.md`).
+  In central Brazil it was about half of it (`docs/brazil-test.md`): the ratio
+  depends on the place.
 
 - The footprint is the area covered by hotspot detections. It is not burned area.
 - A year without detections is not proof of no fire: clouds, smoke and

@@ -92,7 +92,10 @@ itself misses small burns; it is a first look, not a price.
 
 ## 4. Limits
 
-- Indonesia only. Nothing here is validated for other regions.
+- Validated mainly in Indonesia. A check in central Brazil (docs/brazil-test.md)
+  found the footprint about half of the burned area, not 2 to 3 times larger,
+  so the size ratio does not carry over; the ranking of blocks and the shape of
+  the trigger trade-off do.
 - Hotspots are detections, not fires and not burned area. Clouds, smoke and
   smouldering peat can hide a fire, and a year without detections is not proof of
   no fire.

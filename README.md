@@ -207,7 +207,7 @@ which the input has no row anywhere (the satellite was down for 15 days in
 July and August 2022), so a year with such days is marked as reading low. It
 refuses an area smaller than one cell and warns below 20 cells. And it says
 next to every hectare figure that the footprint was 2 to 3 times larger than
-mapped burned area in validation. The fields are described in
+mapped burned area in Indonesia (about half in a Brazil check). The fields are described in
 [docs/report.md](docs/report.md).
 
 ### For an AI agent
@@ -308,11 +308,10 @@ memory; an event that leaves that band and comes back is split.
 - [x] **Peat per polygon**: `karhutla report --peat peat.tif` gives the share of
   the area and of the hotspot footprint that is on peat (6,000 polygons in about
   3 minutes)
-- [ ] **A second geography: Brazil** (the data are downloaded; the test is not
-  run). Hotspots from FIRMS for the Cerrado and the Amazon arc, 2012 to 2025, and
-  INPE monthly burned area at 1 km as the reference. The questions: does the
-  footprint stay within a factor of 2 of the burned area, and does the
-  basis-risk result of the parametric test hold?
+- [x] **A second geography: Brazil** (Cerrado and the Amazon arc, 2012 to 2025,
+  against INPE burned area at 1 km; [docs/brazil-test.md](docs/brazil-test.md)).
+  The footprint was about half of the burned area, not 2 to 3 times: the
+  Indonesian ratio does not travel. Africa and Canada are still open
 - [ ] **Burned area per polygon** from MCD64A1 (needs an Earthdata login to download)
 - [x] **An npm package build** (`scripts/build_npm.sh`); publishing it needs an npm
   account
@@ -341,7 +340,7 @@ sample) and the parametric test shows large basis risk, so karhutla is for
 | # | Bet | What to build | Proof | Stop signal |
 |---|---|---|---|---|
 | 1 | The trusted open "fire history of a polygon" component | NOAA-20/21 as the main record (S-NPP ended 2 Nov 2026), a second feed as a cross-check, a stable report schema, a validation page per country | 3 or more outside organisations run it unprompted within 12 months | No outside use after 12 months and 20 conversations |
-| 2 | A second geography (Brazil first, then Africa and Canada) | Repeat the validation against local burned-area references; keep a caveat table per region | Footprint-to-burned ratios hold within a factor of 2 | The ratios differ so much that the claims narrow to Indonesia |
+| 2 | A second geography (Brazil first, then Africa and Canada) | Repeat the validation against local burned-area references; keep a caveat table per region | Footprint-to-burned ratios hold within a factor of 2 | The ratios differ so much that the claims narrow to Indonesia. First result, Brazil: the ratio was 0.5, against 2 to 3 in Indonesia, so the size claim is Indonesian ([docs/brazil-test.md](docs/brazil-test.md)) |
 | 3 | Burned area added after the fact | A two-stage report: footprint first, then confirmed burned area (MCD64A1 or Sentinel-2) | Precision above 80 % at 70 % of events paid | No gain, or the data arrive too late |
 | 4 | Distribution to AI agents | MCP registries, one end-to-end recipe such as "screen this supplier list" | Installs and calls grow without outreach | Fewer than 50 distinct users after 6 months |
 | 5 | Seasonal hazard with weather | Rain (ERA5 or CHIRPS) and ENSO, seasonal rather than weekly | Skill above 0.3 in a quiet year, out of sample | Skill stays at or below 0.2: stop |

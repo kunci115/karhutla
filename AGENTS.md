@@ -54,7 +54,7 @@ example is the doctest in `crates/karhutla-loss/src/lib.rs`.
   one satellite only.
 - `years[].days_without_data` marks satellite outages. A year with such days
   reads lower than it was; do not report it as a quiet year.
-- Footprint hectares are not burned area (2 to 3 times larger in validation).
+- Footprint hectares are not burned area (2 to 3 times larger in Indonesia, about half in central Brazil: `docs/brazil-test.md`).
   Events are hotspot groups, not a count of fires.
 
 - The record length is the number of seasons the input files cover. With S

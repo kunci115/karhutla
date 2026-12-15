@@ -45,7 +45,8 @@ message the agent can read and act on. An unknown tool is a JSON-RPC error
 The tool descriptions carry these, and the report's `caveats` repeat them:
 
 - Hectares under hotspots are not burned area (2 to 3 times larger in
-  validation, [validation-v0.1.md](validation-v0.1.md)).
+  Indonesia, [validation-v0.1.md](validation-v0.1.md); about half in
+  Brazil, [brazil-test.md](brazil-test.md)).
 - A hotspot group is not a count of fires.
 - A year with `days_without_data` reads low.
 - A return period longer than the record is the worst year seen, not a forecast.

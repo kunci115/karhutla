@@ -329,7 +329,7 @@ pub fn area_report(
 
     let b = area.bbox();
     let mut caveats = vec![
-        "The footprint is the area covered by satellite hotspot detections. It is not burned area: against mapped burned area in Indonesia it was 2 to 3 times larger, and it still missed about a quarter of what burned.".to_string(),
+        "The footprint is the area covered by satellite hotspot detections. It is not burned area: against mapped burned area in Indonesia it was 2 to 3 times larger, and it still missed about a quarter of what burned. In a check in central Brazil it was about half of the mapped burned area, so the ratio depends on the place.".to_string(),
         "Clouds, smoke and smouldering peat fires can hide a fire from the satellite, so a year without detections is not proof of no fire.".into(),
         format!(
             "The record has {seasons} seasons. A return period longer than that is flagged and shows the worst season only."
