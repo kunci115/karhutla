@@ -100,7 +100,7 @@ td.note { color: var(--color-muted); }
 td:first-child { white-space: nowrap; }
 .caveats { margin: 0; padding-left: 1.1em; display: grid; gap: var(--space-xs); color: var(--color-ink-2); max-width: 80ch; }
 .actions { display: flex; gap: var(--space-sm); }
-.foot { padding-block: var(--space-lg); border-top: var(--rule-hair) solid var(--color-rule); color: var(--color-muted); font-size: var(--text-sm); }
+.foot { display: grid; gap: var(--space-xs); padding-block: var(--space-lg); border-top: var(--rule-hair) solid var(--color-rule); color: var(--color-muted); font-size: var(--text-sm); }
 
 @media (max-width: 60rem) {
   .work, .two { grid-template-columns: minmax(0, 1fr); }
