@@ -5,11 +5,13 @@ pub mod dist;
 mod elt;
 mod event;
 mod exposure;
+mod simulate;
 mod vulnerability;
 
 pub use elt::{Elt, EltRow};
 pub use event::{event_loss, EventLoss};
 pub use exposure::{Exposure, ExposureRow};
+pub use simulate::{simulate_resample, YearRow, Ylt, CHUNK};
 pub use vulnerability::{Curve, Vulnerability};
 
 #[derive(Debug, thiserror::Error)]

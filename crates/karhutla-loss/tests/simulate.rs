@@ -1,0 +1,98 @@
+use karhutla_loss::{simulate_resample, Elt, EventLoss, Ylt};
+
+fn ev(id: &str, year: i32, mean: f64, sd: f64) -> (String, i32, EventLoss) {
+    (
+        id.into(),
+        year,
+        EventLoss {
+            mean,
+            sd,
+            max: mean * 4.0 + 1.0,
+        },
+    )
+}
+
+fn on_threads(n: usize, elt: &Elt, years: usize, seed: u64) -> Ylt {
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(n)
+        .build()
+        .unwrap()
+        .install(|| simulate_resample(elt, years, seed))
+}
+
+#[test]
+fn one_season_one_event_fixed_loss_gives_that_loss_every_year() {
+    let elt = Elt::build(vec![ev("a", 2012, 10.0, 0.0)], 2012..=2012, 5).unwrap();
+    let ylt = simulate_resample(&elt, 1000, 1);
+    assert_eq!(ylt.years.len(), 1000);
+    assert!(ylt
+        .years
+        .iter()
+        .all(|y| y.n_large == 1 && y.max_event == 10.0 && y.total == 10.0));
+}
+
+#[test]
+fn average_total_converges_to_the_mean_season_total() {
+    // Season totals 10, 20 and 55 (the last with a small event of 5 whose loss
+    // varies); the mean is 85/3 and the spread of one year is about 19.3.
+    let elt = Elt::build(
+        vec![
+            ev("a", 2012, 10.0, 0.0),
+            ev("b", 2013, 20.0, 0.0),
+            ev("c", 2014, 50.0, 0.0),
+            ev("s", 2014, 5.0, 1.0),
+        ],
+        2012..=2014,
+        1,
+    )
+    .unwrap();
+    assert_eq!(elt.large, [0, 1, 2]);
+    let n = 200_000;
+    let ylt = simulate_resample(&elt, n, 3);
+    let mean = ylt.years.iter().map(|y| y.total).sum::<f64>() / n as f64;
+    let se = 20.0 / (n as f64).sqrt();
+    assert!((mean - 85.0 / 3.0).abs() < 4.0 * se, "{mean}");
+    let biggest = ylt.years.iter().map(|y| y.max_event).fold(0.0, f64::max);
+    assert_eq!(biggest, 50.0);
+}
+
+#[test]
+fn result_is_identical_for_one_and_many_threads() {
+    let events: Vec<_> = (0..300)
+        .map(|i| ev(&format!("e{i}"), 2010 + i % 5, 1.0 + f64::from(i), 3.0))
+        .collect();
+    let elt = Elt::build(events, 2010..=2014, 20).unwrap();
+    // More years than one chunk, so that chunks are spread over threads.
+    let one = on_threads(1, &elt, 5000, 9);
+    assert_eq!(one, on_threads(8, &elt, 5000, 9));
+    assert_eq!(one, on_threads(3, &elt, 5000, 9));
+}
+
+#[test]
+fn same_seed_same_result_other_seed_different() {
+    let events: Vec<_> = (0..50)
+        .map(|i| ev(&format!("e{i}"), 2010 + i % 5, 1.0 + f64::from(i), 3.0))
+        .collect();
+    let elt = Elt::build(events, 2010..=2014, 5).unwrap();
+    assert_eq!(
+        simulate_resample(&elt, 500, 1),
+        simulate_resample(&elt, 500, 1)
+    );
+    assert_ne!(
+        simulate_resample(&elt, 500, 1),
+        simulate_resample(&elt, 500, 2)
+    );
+}
+
+#[test]
+fn years_zero_returns_an_empty_table() {
+    let elt = Elt::build(vec![ev("a", 2012, 10.0, 0.0)], 2012..=2012, 5).unwrap();
+    assert!(simulate_resample(&elt, 0, 1).years.is_empty());
+}
+
+#[test]
+fn a_record_without_any_loss_gives_zero_years() {
+    let elt = Elt::build(vec![ev("a", 2012, 0.0, 0.0)], 2012..=2013, 5).unwrap();
+    let ylt = simulate_resample(&elt, 10, 1);
+    assert!(ylt.years.iter().all(|y| y.total == 0.0 && y.n_large == 0));
+}
