@@ -22,5 +22,5 @@ Not for: burned-area mapping, fire-front physics, operational early warning. Los
 - karhutla-spread: next-day hotspot spread and backtest
 - karhutla-loss: event and year loss tables, exceedance curves
 - karhutla-report: fire history and return periods of one GeoJSON area, as one JSON report (docs/report.md)
-- karhutla-wasm: the area report as WebAssembly for browsers (AreaReportBuilder: addCsv, finish), demo page in web/
+- karhutla-wasm: the area report as WebAssembly for browsers (AreaReportBuilder: addCsv, finish, cells; options record, data_gaps), demo page in web/
 - karhutla-cli: the `karhutla` command

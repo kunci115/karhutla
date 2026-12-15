@@ -52,7 +52,7 @@ summary:hover { color: var(--color-ink); }
 
 .map-wrap { position: relative; min-height: 560px; border: var(--rule-hair) solid var(--color-rule); background: var(--color-paper-2); }
 #map { position: absolute; inset: 0; background: var(--color-paper-2); font-family: var(--font-body); }
-#map.drawing { cursor: crosshair; }
+#map.drawing { cursor: crosshair; touch-action: none; }
 #map .leaflet-tile-pane { filter: grayscale(1) invert(1) brightness(0.85) contrast(0.9); }
 #map .leaflet-control-attribution { background: var(--color-paper-3); color: var(--color-muted); font-size: var(--text-xs); }
 #map .leaflet-control-attribution a { color: var(--color-ink-2); }
@@ -99,7 +99,8 @@ td.num { font-family: var(--font-outlier); }
 td.note { color: var(--color-muted); }
 td:first-child { white-space: nowrap; }
 .caveats { margin: 0; padding-left: 1.1em; display: grid; gap: var(--space-xs); color: var(--color-ink-2); max-width: 80ch; }
-.actions { display: flex; gap: var(--space-sm); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.actions button { white-space: nowrap; }
 .foot { display: grid; gap: var(--space-xs); padding-block: var(--space-lg); border-top: var(--rule-hair) solid var(--color-rule); color: var(--color-muted); font-size: var(--text-sm); }
 
 @media (max-width: 60rem) {
@@ -108,4 +109,12 @@ td:first-child { white-space: nowrap; }
   .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .figures > div:nth-child(odd) { border-left: 0; padding-left: 0; }
   .figures > div:nth-child(n+3) { border-top: var(--rule-hair) solid var(--color-rule); }
+}
+
+@media print {
+  .bar nav, .panel, .actions, .leaflet-control-zoom, .tip { display: none; }
+  .work { grid-template-columns: minmax(0, 1fr); }
+  .map-wrap { min-height: 420px; break-inside: avoid; }
+  #map .leaflet-tile-pane { filter: grayscale(1); }
+  section, .figures, table { break-inside: avoid; }
 }

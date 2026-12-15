@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>karhutla: where has it burned?</title>
-<meta name="description" content="Pick a place in Indonesia on the map and see its fire record from satellite hotspots, 2012 to 2025. Computed in your browser.">
+<title>karhutla: where have fire hotspots been detected?</title>
+<meta name="description" content="Pick a place in Indonesia on the map and see its record of satellite fire hotspots, 2012 to 2025. Computed in your browser.">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <link rel="stylesheet" href="app.css">
 </head>
@@ -22,8 +22,8 @@
 <main class="container">
   <div class="work">
     <form id="form" class="panel" novalidate>
-      <h1 data-t="title">Where has it burned?</h1>
-      <p class="lead" data-t="lead">Pick a place in Indonesia. You get its fire record from satellite hotspots, 2012 to 2025.</p>
+      <h1 data-t="title">Where have fire hotspots been detected?</h1>
+      <p class="lead" data-t="lead">Pick a place in Indonesia. You get its record of satellite fire hotspots, 2012 to 2025.</p>
 
       <div class="step">
         <p class="step-n">1</p>
@@ -38,7 +38,7 @@
       <div class="step">
         <p class="step-n">2</p>
         <div class="field">
-          <button id="run" class="primary" type="submit" data-t="run">Show the fire record</button>
+          <button id="run" class="primary" type="submit" data-t="run">Show the hotspot record</button>
           <p id="status" class="status" role="status" aria-live="polite" data-t="idle">Nothing is uploaded. Only the data around the place is downloaded.</p>
         </div>
       </div>
@@ -52,8 +52,8 @@
           <label><span data-t="east">East</span><input id="east" type="number" step="0.01" min="-180" max="180" inputmode="decimal"></label>
           <label><span data-t="north">North</span><input id="north" type="number" step="0.01" min="-90" max="90" inputmode="decimal"></label>
         </div>
-        <label for="area" data-t="areafile">Or an area file (GeoJSON polygon)</label>
-        <input id="area" type="file" accept=".geojson,.json,application/geo+json,application/json">
+        <label for="area" data-t="areafile">Or an area file (GeoJSON or KML polygon)</label>
+        <input id="area" type="file" accept=".geojson,.json,.kml,application/geo+json,application/json,application/vnd.google-earth.kml+xml">
         <label for="csv" data-t="ownfiles">Use my own FIRMS files instead of the online data</label>
         <input id="csv" type="file" accept=".csv,text/csv" multiple>
         <label for="margin" data-t="margin">Margin around the area (degrees)</label>
@@ -64,7 +64,7 @@
     <div class="map-wrap">
       <div id="map" role="application" aria-label="Map"></div>
       <div id="legend" class="legend" hidden>
-        <span data-t="legend">Years with fire</span>
+        <span data-t="legend">Years with hotspots</span>
         <i class="sw s1"></i><i class="sw s2"></i><i class="sw s3"></i><i class="sw s4"></i><i class="sw s5"></i>
         <span id="legend-max" class="num"></span>
       </div>
@@ -74,9 +74,10 @@
   <div id="result" hidden>
     <section>
       <p id="headline" class="headline"></p>
+      <p class="hint" data-t="burned">Hectares under hotspots are not burned area. Checked against mapped burned area in Indonesia they were 2 to 3 times larger, and still missed about a quarter of what burned.</p>
       <div class="figures" aria-label="Summary">
         <div><p class="label" data-t="f-area">Size of the place</p><p class="figure" id="f-area"></p></div>
-        <div><p class="label" data-t="f-years">Years with fire</p><p class="figure" id="f-years"></p></div>
+        <div><p class="label" data-t="f-years">Years with hotspots</p><p class="figure" id="f-years"></p></div>
         <div><p class="label" data-t="f-mean">Under hotspots a year, on average</p><p class="figure" id="f-mean"></p></div>
         <div><p class="label" data-t="f-worst">Worst year</p><p class="figure" id="f-worst"></p></div>
       </div>
@@ -94,20 +95,23 @@
     <section class="two">
       <div>
         <h2 data-t="by-year">Year by year</h2>
-        <div class="scroll"><table id="t-years"><thead><tr><th data-t="th-year">Year</th><th class="num" data-t="th-det">Hotspots</th><th class="num" data-t="th-ev">Fires</th><th class="num" data-t="th-ha">Area (ha)</th><th class="num" data-t="th-share">Share of the place</th></tr></thead><tbody></tbody></table></div>
+        <div class="scroll"><table id="t-years"><thead><tr><th data-t="th-year">Year</th><th class="num" data-t="th-det">Hotspots</th><th class="num" data-t="th-ev">Hotspot groups</th><th class="num" data-t="th-ha">Under hotspots (ha)</th><th class="num" data-t="th-share">Share of the place</th><th class="num" data-t="th-gap">Days without data</th></tr></thead><tbody></tbody></table></div>
+        <p class="hint" id="gap-hint" data-t="gap-hint" hidden>* The satellite data is missing on some days of this year, so it reads lower than it was.</p>
       </div>
       <div>
-        <h2 data-t="how-often">How often does a bad year come?</h2>
-        <div class="scroll"><table id="t-periods"><thead><tr><th data-t="th-once">About once in</th><th class="num" data-t="th-atleast">A year with at least (ha)</th><th data-t="th-note">Note</th></tr></thead><tbody></tbody></table></div>
-        <h2 class="gap" data-t="largest">Largest fires</h2>
+        <h2 data-t="how-often">How large were the worst years?</h2>
+        <div class="scroll"><table id="t-periods"><thead><tr><th data-t="th-once">Seen about once in</th><th class="num" data-t="th-atleast">A year with at least (ha under hotspots)</th></tr></thead><tbody></tbody></table></div>
+        <p class="hint" id="often-hint"></p>
+        <h2 class="gap" data-t="largest">Largest hotspot groups</h2>
         <div class="scroll"><table id="t-events"><thead><tr><th data-t="th-first">First seen</th><th data-t="th-last">Last seen</th><th class="num" data-t="th-inside">Inside the place (ha)</th></tr></thead><tbody></tbody></table></div>
+        <p class="hint" data-t="largest-hint">A group is hotspots close in space and time. It can be one fire or several that ran together.</p>
       </div>
     </section>
 
     <section>
       <h2 data-t="caveats">Before you use these numbers</h2>
       <ul id="caveats" class="caveats"></ul>
-      <div class="actions"><button id="download" class="secondary" type="button" data-t="download">Download report</button></div>
+      <div class="actions"><button id="download" class="secondary" type="button" data-t="download">Download report</button><button id="csv-out" class="secondary" type="button" data-t="csv">Download table (CSV)</button><button id="copy" class="secondary" type="button" data-t="link">Copy link to this place</button><button id="print" class="secondary" type="button" data-t="print">Print</button></div>
     </section>
   </div>
 </main>

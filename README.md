@@ -96,7 +96,8 @@ karhutla loss run --input 2012.csv --input 2013.csv ... \
   --exposure exposure.csv --vulnerability vulnerability.csv --out out/ \
   [--model resample|parametric] [--years 100000] [--damage-correlation 1]
 # Fire history of one area: report.json (schema karhutla.area-report/1), report.md
-karhutla report --input 2012.csv --input 2013.csv ... --area area.geojson --out out/
+karhutla report --input firms/ --area area.geojson --out out/
+karhutla report --input firms/ --area concessions.geojson --per-feature --out out/
 # An example exposure with invented values, only where events burned
 karhutla loss demo-exposure --input ... --peat peat.tif \
   --value-peat 100 --value-other 10 --out out/

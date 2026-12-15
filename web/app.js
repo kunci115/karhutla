@@ -14,66 +14,85 @@ const PLACES = [
 
 const TEXT = {
   en: {
-    other: "Bahasa Indonesia", source: "Source", title: "Where has it burned?",
-    lead: "Pick a place in Indonesia. You get its fire record from satellite hotspots, {years}.",
+    other: "Bahasa Indonesia", source: "Source", title: "Where have fire hotspots been detected?",
+    lead: "Pick a place in Indonesia. You get its record of satellite fire hotspots, {years}.",
     place: "Pick a place", custom: "The box I drew", draw: "Or draw a box on the map", drawing: "Drag on the map to draw the box",
-    run: "Show the fire record", idle: "Nothing is uploaded. Only the data around the place is downloaded.",
+    run: "Show the hotspot record", idle: "Nothing is uploaded. Only the data around the place is downloaded.",
     advanced: "More options", west: "West", south: "South", east: "East", north: "North",
-    areafile: "Or an area file (GeoJSON polygon)", ownfiles: "Use my own FIRMS files instead of the online data",
-    margin: "Margin around the area (degrees)", legend: "Years with fire",
-    "f-area": "Size of the place", "f-years": "Years with fire", "f-mean": "Under hotspots a year, on average", "f-worst": "Worst year",
+    areafile: "Or an area file (GeoJSON or KML polygon)", ownfiles: "Use my own FIRMS files instead of the online data",
+    margin: "Margin around the area (degrees)", legend: "Years with hotspots",
+    "f-area": "Size of the place", "f-years": "Years with hotspots", "f-mean": "Under hotspots a year, on average", "f-worst": "Worst year",
     chart: "Area under hotspots, year by year", "chart-hint": "Hectares covered by satellite hotspot detections. This is not the same as burned area.",
-    "by-year": "Year by year", "th-year": "Year", "th-det": "Hotspots", "th-ev": "Fires", "th-ha": "Area (ha)", "th-share": "Share of the place",
-    "how-often": "How often does a bad year come?", "th-once": "About once in", "th-atleast": "A year with at least (ha)", "th-note": "Note",
-    largest: "Largest fires", "th-first": "First seen", "th-last": "Last seen", "th-inside": "Inside the place (ha)",
+    "by-year": "Year by year", "th-year": "Year", "th-det": "Hotspots", "th-ev": "Hotspot groups", "th-ha": "Under hotspots (ha)", "th-share": "Share of the place", "th-gap": "Days without data",
+    "how-often": "How large were the worst years?", "th-once": "Seen about once in", "th-atleast": "A year with at least (ha under hotspots)",
+    "often-hint": (n) => `Read from the ${n} years of record only. It is not a forecast.`,
+    burned: "Hectares under hotspots are not burned area. Checked against mapped burned area in Indonesia they were 2 to 3 times larger, and still missed about a quarter of what burned.",
+    "gap-hint": "* The satellite data is missing on some days of this year, so it reads lower than it was.",
+    csv: "Download table (CSV)", link: "Copy link to this place", copied: "Link copied", print: "Print",
+    largest: "Largest hotspot groups", "th-first": "First seen", "th-last": "Last seen", "th-inside": "Inside the place (ha)",
+    "largest-hint": "A group is hotspots close in space and time. It can be one fire or several that ran together.",
     caveats: "Before you use these numbers", contact: "Contact the author:", download: "Download report",
     foot: "Hotspot data: NASA FIRMS, VIIRS 375 m (S-NPP). Map: OpenStreetMap contributors. A research tool, not a warning system.",
-    years: (n) => `${n} years`, of: (a, b) => `${a} of ${b}`, none: "none", beyond: "Longer than the record, so this is only the worst year seen",
+    years: (n) => `${n} years`, of: (a, b) => `${a} of ${b}`, none: "none", beyond: "",
     downloading: (i, n, mb) => `Downloading data ${i} of ${n} (${mb} MB in all)`, reading: (name, i, n) => `Reading ${name} (${i} of ${n})`,
-    linking: "Grouping hotspots into fires", done: (rows) => `Done. ${rows} hotspot rows were read.`,
+    linking: "Grouping hotspots", done: (rows) => `Done. ${rows} hotspot rows were read.`,
     failed: "That did not work. See the message below.",
     headline: (r, ha, pct) => r.summary.years_with_fire === 0
-      ? `No fire was detected here in ${r.record.seasons} years of satellite record.`
-      : `Fire was detected here in ${r.summary.years_with_fire} of ${r.record.seasons} years. The worst was ${r.summary.worst_year}: hotspots covered ${ha(r.summary.worst_year_footprint_ha)} ha, ${pct} of the place.`,
+      ? `No hotspot was detected here in ${r.record.seasons} years of satellite record.`
+      : `Hotspots were detected here in ${r.summary.years_with_fire} of ${r.record.seasons} years. The worst was ${r.summary.worst_year}: hotspots covered ${ha(r.summary.worst_year_footprint_ha)} ha, ${pct} of the place.`,
     errBox: "The box needs west smaller than east and south smaller than north.",
     errNone: "No hotspot was ever recorded around this place in the online data, which covers Indonesia only. Check the place.",
     errLarge: (n, max) => `This place is too large for the page (${n} data squares, the limit is ${max}). Pick a smaller place.`,
     errData: "The online data is not available here. Use your own files under More options.",
     errTile: (name, code) => `Could not download the data square ${name} (${code}).`,
-    caveatList: null,
+    errKml: "No polygon was found in this KML file.",
+    caveatList: (r, gapDays) => [
+      "Clouds, smoke and smouldering peat fires can hide a fire from the satellite. A year without hotspots is not proof of no fire.",
+      `The record is ${r.record.seasons} years. That is too short to say how often a very bad year comes.`,
+      "Hotspot groups are counted in the year they started (UTC). The place is cut into 375 m cells, so the size of a small place can be off by a row of cells.",
+      ...(r.area.cells < 20 ? [`This place has only ${r.area.cells} cells of 375 m. One hotspot covers two or more cells, so shares are coarse, and no hotspot inside does not mean no fire next to it.`] : []),
+      ...(gapDays > 0 ? [`The satellite data is missing on ${gapDays} days of the record. Fire on those days is not counted.`] : []),
+    ],
   },
   id: {
-    other: "English", source: "Kode sumber", title: "Di mana saja yang pernah terbakar?",
-    lead: "Pilih satu tempat di Indonesia. Anda mendapat riwayat kebakarannya dari titik api satelit, {years}.",
+    other: "English", source: "Kode sumber", title: "Di mana titik panas pernah terdeteksi?",
+    lead: "Pilih satu tempat di Indonesia. Anda mendapat catatan titik panas satelit di sana, {years}.",
     place: "Pilih tempat", custom: "Kotak yang saya gambar", draw: "Atau gambar kotak di peta", drawing: "Seret di peta untuk menggambar kotak",
-    run: "Tampilkan riwayat kebakaran", idle: "Tidak ada yang diunggah. Hanya data di sekitar tempat itu yang diunduh.",
+    run: "Tampilkan catatan titik panas", idle: "Tidak ada yang diunggah. Hanya data di sekitar tempat itu yang diunduh.",
     advanced: "Pilihan lain", west: "Barat", south: "Selatan", east: "Timur", north: "Utara",
-    areafile: "Atau file area (poligon GeoJSON)", ownfiles: "Pakai file FIRMS saya sendiri, bukan data online",
-    margin: "Jarak tambahan di sekitar area (derajat)", legend: "Jumlah tahun terbakar",
-    "f-area": "Luas tempat", "f-years": "Tahun dengan api", "f-mean": "Terkena titik api per tahun, rata-rata", "f-worst": "Tahun terburuk",
-    chart: "Luas yang terkena titik api, tahun demi tahun", "chart-hint": "Hektare yang tercakup deteksi titik api satelit. Ini tidak sama dengan luas terbakar.",
-    "by-year": "Tahun demi tahun", "th-year": "Tahun", "th-det": "Titik api", "th-ev": "Kebakaran", "th-ha": "Luas (ha)", "th-share": "Porsi tempat",
-    "how-often": "Seberapa sering tahun buruk datang?", "th-once": "Kira-kira sekali dalam", "th-atleast": "Setahun dengan paling sedikit (ha)", "th-note": "Catatan",
-    largest: "Kebakaran terbesar", "th-first": "Pertama terlihat", "th-last": "Terakhir terlihat", "th-inside": "Di dalam tempat (ha)",
+    areafile: "Atau file area (poligon GeoJSON atau KML)", ownfiles: "Pakai file FIRMS saya sendiri, bukan data online",
+    margin: "Jarak tambahan di sekitar area (derajat)", legend: "Jumlah tahun dengan titik panas",
+    "f-area": "Luas wilayah", "f-years": "Tahun dengan titik panas", "f-mean": "Tercakup titik panas per tahun, rata-rata", "f-worst": "Tahun terburuk",
+    chart: "Luas yang tercakup titik panas, tahun demi tahun", "chart-hint": "Hektare yang tercakup deteksi titik panas satelit. Ini tidak sama dengan luas terbakar.",
+    "by-year": "Tahun demi tahun", "th-year": "Tahun", "th-det": "Titik panas", "th-ev": "Kelompok titik panas", "th-ha": "Tercakup titik panas (ha)", "th-share": "Persentase luas wilayah", "th-gap": "Hari tanpa data",
+    "how-often": "Seberapa besar tahun-tahun terburuk?", "th-once": "Terlihat kira-kira sekali dalam", "th-atleast": "Luas tercakup titik panas setahun, minimal (ha)",
+    "often-hint": (n) => `Dibaca hanya dari ${n} tahun catatan data. Ini bukan prakiraan.`,
+    burned: "Hektare yang tercakup titik panas bukan luas terbakar. Dibandingkan dengan peta luas terbakar di Indonesia, angkanya 2 sampai 3 kali lebih besar, dan tetap melewatkan sekitar seperempat dari yang terbakar.",
+    "gap-hint": "* Data satelit hilang pada beberapa hari di tahun ini, jadi angkanya lebih rendah dari yang sebenarnya.",
+    csv: "Unduh tabel (CSV)", link: "Salin tautan tempat ini", copied: "Tautan disalin", print: "Cetak",
+    largest: "Kelompok titik panas terbesar", "th-first": "Pertama terlihat", "th-last": "Terakhir terlihat", "th-inside": "Di dalam wilayah (ha)",
+    "largest-hint": "Satu kelompok adalah titik-titik panas yang berdekatan dalam jarak dan waktu. Bisa satu kebakaran, bisa beberapa yang menyatu.",
     caveats: "Sebelum memakai angka ini", contact: "Hubungi pembuat:", download: "Unduh laporan",
-    foot: "Data titik api: NASA FIRMS, VIIRS 375 m (S-NPP). Peta: kontributor OpenStreetMap. Alat riset, bukan sistem peringatan.",
-    years: (n) => `${n} tahun`, of: (a, b) => `${a} dari ${b}`, none: "tidak ada", beyond: "Lebih panjang dari rekor, jadi ini hanya tahun terburuk yang pernah terlihat",
+    foot: "Data titik panas: NASA FIRMS, VIIRS 375 m (S-NPP). Peta: kontributor OpenStreetMap. Alat riset, bukan sistem peringatan.",
+    years: (n) => `${n} tahun`, of: (a, b) => `${a} dari ${b}`, none: "tidak ada", beyond: "",
     downloading: (i, n, mb) => `Mengunduh data ${i} dari ${n} (total ${mb} MB)`, reading: (name, i, n) => `Membaca ${name} (${i} dari ${n})`,
-    linking: "Mengelompokkan titik api menjadi kebakaran", done: (rows) => `Selesai. ${rows} baris titik api dibaca.`,
+    linking: "Mengelompokkan titik panas", done: (rows) => `Selesai. ${rows} baris titik panas dibaca.`,
     failed: "Tidak berhasil. Lihat pesan di bawah.",
     headline: (r, ha, pct) => r.summary.years_with_fire === 0
-      ? `Tidak ada api yang terdeteksi di sini selama ${r.record.seasons} tahun rekor satelit.`
-      : `Api terdeteksi di sini pada ${r.summary.years_with_fire} dari ${r.record.seasons} tahun. Yang terburuk ${r.summary.worst_year}: titik api mencakup ${ha(r.summary.worst_year_footprint_ha)} ha, ${pct} dari tempat ini.`,
+      ? `Tidak ada titik panas yang terdeteksi di sini selama ${r.record.seasons} tahun catatan satelit.`
+      : `Titik panas terdeteksi di sini pada ${r.summary.years_with_fire} dari ${r.record.seasons} tahun. Yang terburuk ${r.summary.worst_year}: titik panas mencakup ${ha(r.summary.worst_year_footprint_ha)} ha, ${pct} dari wilayah ini.`,
     errBox: "Kotak harus punya barat lebih kecil dari timur dan selatan lebih kecil dari utara.",
-    errNone: "Tidak pernah ada titik api tercatat di sekitar tempat ini dalam data online, yang hanya mencakup Indonesia. Periksa tempatnya.",
+    errNone: "Tidak pernah ada titik panas tercatat di sekitar tempat ini dalam data online, yang hanya mencakup Indonesia. Periksa tempatnya.",
     errLarge: (n, max) => `Tempat ini terlalu besar untuk halaman ini (${n} petak data, batasnya ${max}). Pilih tempat yang lebih kecil.`,
     errData: "Data online tidak tersedia di sini. Pakai file sendiri di Pilihan lain.",
     errTile: (name, code) => `Petak data ${name} gagal diunduh (${code}).`,
-    caveatList: [
-      "Luas di sini adalah area yang tercakup deteksi titik api satelit. Ini bukan luas terbakar.",
-      "Awan, asap, dan api gambut yang membara bisa menyembunyikan kebakaran dari satelit. Tahun tanpa deteksi bukan bukti tidak ada api.",
-      "Rekor hanya {n} musim. Periode yang lebih panjang dari itu hanya menampilkan musim terburuk.",
-      "Kebakaran dihitung pada tahun mulainya (UTC). Area dipotong menjadi petak 375 m, jadi luas tempat kecil bisa meleset sampai satu baris petak.",
+    errKml: "Tidak ada poligon di file KML ini.",
+    caveatList: (r, gapDays) => [
+      "Awan, asap, dan api gambut yang membara bisa menyembunyikan kebakaran dari satelit. Tahun tanpa titik panas bukan bukti tidak ada api.",
+      `Catatan data hanya ${r.record.seasons} tahun. Itu terlalu pendek untuk mengatakan seberapa sering tahun yang sangat buruk datang.`,
+      "Kelompok titik panas dihitung pada tahun mulainya (UTC). Wilayah dipotong menjadi petak 375 m, jadi luas wilayah kecil bisa meleset sampai satu baris petak.",
+      ...(r.area.cells < 20 ? [`Wilayah ini hanya ${r.area.cells} petak 375 m. Satu titik panas mencakup dua petak atau lebih, jadi persentasenya kasar, dan tidak adanya titik panas di dalam bukan berarti tidak ada api di sebelahnya.`] : []),
+      ...(gapDays > 0 ? [`Data satelit hilang pada ${gapDays} hari dalam catatan. Api pada hari-hari itu tidak terhitung.`] : []),
     ],
   },
 };
@@ -94,7 +113,7 @@ let idle = true;
 const t = () => TEXT[lang];
 
 const ha = (x) => x.toLocaleString(lang, { maximumFractionDigits: x < 100 ? 1 : 0 });
-const pct = (x) => (x > 0 && x < 0.0005 ? "<0.1%" : (100 * x).toLocaleString(lang, { maximumFractionDigits: 1 }) + "%");
+const pct = (x) => (x > 0 && x < 0.0005 ? `<${(0.1).toLocaleString(lang)}%` : (100 * x).toLocaleString(lang, { maximumFractionDigits: 1 }) + "%");
 
 // ---------- language ----------
 function applyLanguage() {
@@ -113,6 +132,7 @@ function applyLanguage() {
 $("lang").addEventListener("click", () => {
   lang = lang === "en" ? "id" : "en";
   applyLanguage();
+  remember();
 });
 
 // ---------- map and the box ----------
@@ -135,7 +155,20 @@ function setBox([w, s, e, n], fly = true) {
   $("west").value = r(w); $("south").value = r(s); $("east").value = r(e); $("north").value = r(n);
   boxLayer.setBounds([[s, w], [n, e]]);
   $("box-text").textContent = `${r(w)}, ${r(s)}, ${r(e)}, ${r(n)}`;
+  remember();
   if (fly) map.fitBounds([[s, w], [n, e]], { padding: [40, 40], maxZoom: 11 });
+}
+/** The place and language in the address, so a link opens the same view. */
+function remember() {
+  const b = getBox();
+  if (b.every(Number.isFinite)) history.replaceState(null, "", `#box=${b.join(",")}&lang=${lang}`);
+}
+function recall() {
+  const q = new URLSearchParams(location.hash.slice(1));
+  if (TEXT[q.get("lang")]) lang = q.get("lang");
+  const b = (q.get("box") || "").split(",").map(Number);
+  const ok = b.length === 4 && b.every(Number.isFinite) && b[0] < b[2] && b[1] < b[3] && b[0] >= -180 && b[2] <= 180 && b[1] >= -90 && b[3] <= 90;
+  return ok ? b : null;
 }
 function fillPlaces() {
   const select = $("place");
@@ -168,13 +201,26 @@ function setDrawing(on) {
   if (on) map.dragging.disable(); else map.dragging.enable();
 }
 $("draw").addEventListener("click", () => setDrawing(!drawing));
-map.on("mousedown", (e) => { if (drawing) corner = e.latlng; });
-map.on("mousemove", (e) => {
-  if (drawing && corner) boxLayer.setBounds(L.latLngBounds(corner, e.latlng));
+// Pointer events, so a finger or a pen draws as a mouse does.
+const mapEl = $("map");
+mapEl.addEventListener("pointerdown", (e) => {
+  if (!drawing) return;
+  e.preventDefault();
+  try { mapEl.setPointerCapture(e.pointerId); } catch { /* the drag still works inside the map */ }
+  corner = map.mouseEventToLatLng(e);
 });
-map.on("mouseup", (e) => {
+mapEl.addEventListener("pointermove", (e) => {
+  if (drawing && corner) boxLayer.setBounds(L.latLngBounds(corner, map.mouseEventToLatLng(e)));
+});
+mapEl.addEventListener("pointercancel", () => {
+  if (!drawing) return;
+  corner = null;
+  setDrawing(false);
+  setBox(getBox(), false);
+});
+mapEl.addEventListener("pointerup", (e) => {
   if (!drawing || !corner) return;
-  const b = L.latLngBounds(corner, e.latlng);
+  const b = L.latLngBounds(corner, map.mouseEventToLatLng(e));
   corner = null;
   setDrawing(false);
   if (b.getEast() - b.getWest() < 0.005 || b.getNorth() - b.getSouth() < 0.005) return setBox(getBox(), false);
@@ -183,10 +229,27 @@ map.on("mouseup", (e) => {
   setBox([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], false);
 });
 
+/** The polygons of a KML file as GeoJSON text. */
+function kmlToGeojson(text) {
+  const doc = new DOMParser().parseFromString(text, "application/xml");
+  const tags = (el, name) => [...el.getElementsByTagNameNS("*", name)];
+  const ring = (el) => tags(el, "coordinates")[0].textContent.trim().split(/\s+/).map((c) => c.split(",").slice(0, 2).map(Number));
+  const polygons = tags(doc, "Polygon")
+    .filter((p) => tags(p, "outerBoundaryIs").length > 0)
+    .map((p) => [ring(tags(p, "outerBoundaryIs")[0]), ...tags(p, "innerBoundaryIs").map(ring)]);
+  if (polygons.length === 0) throw new Error(t().errKml);
+  const name = tags(doc, "name")[0]?.textContent.trim();
+  return JSON.stringify({ type: "Feature", properties: { name }, geometry: { type: "MultiPolygon", coordinates: polygons } });
+}
+
 $("area").addEventListener("change", async () => {
   const file = $("area").files[0];
   if (!file) { fileArea = null; return; }
   fileArea = await file.text();
+  errorBox.hidden = true;
+  if (fileArea.trimStart().startsWith("<")) {
+    try { fileArea = kmlToGeojson(fileArea); } catch (e) { fileArea = null; $("area").value = ""; return fail(e.message); }
+  }
   try {
     const [w, s, e, n] = bounds(JSON.parse(fileArea));
     if (Number.isFinite(w)) { $("place").value = "custom"; setBox([w, s, e, n]); }
@@ -315,7 +378,7 @@ function drawChart(years, worstYear) {
       x, y: top + plotH - h, width: barW, height: Math.max(h, d.footprint_ha > 0 ? 1 : 0),
     }));
     if (years.length <= 16 || i % 2 === 0) {
-      svg.append(node("text", { class: "tick", x: x + barW / 2, y: H - 10, "text-anchor": "middle" }, d.year));
+      svg.append(node("text", { class: "tick", x: x + barW / 2, y: H - 10, "text-anchor": "middle" }, d.days_without_data > 0 ? `${d.year}*` : d.year));
     }
     if (d.year === worstYear) {
       svg.append(node("text", { class: "value", x: x + barW / 2, y: top + plotH - h - 6, "text-anchor": "middle" }, ha(d.footprint_ha)));
@@ -327,7 +390,8 @@ function drawChart(years, worstYear) {
       b.textContent = d.year;
       const s = document.createElement("span");
       s.textContent = ` ${ha(d.footprint_ha)} ha`;
-      tip.append(b, s, document.createTextNode(` (${pct(d.share_of_area)})`));
+      const gap = d.days_without_data > 0 ? `, ${t()["th-gap"].toLowerCase()}: ${d.days_without_data}` : "";
+      tip.append(b, s, document.createTextNode(` (${pct(d.share_of_area)})${gap}`));
       tip.hidden = false;
       const box = $("chart").getBoundingClientRect();
       const centre = ((x + barW / 2) / W) * box.width;
@@ -377,13 +441,18 @@ function render(r, cells) {
   fill("t-years", r.years.map((y) => [
     [y.year], [y.detections.toLocaleString(lang), "num"], [y.events.toLocaleString(lang), "num"],
     [ha(y.footprint_ha), "num"], [pct(y.share_of_area), "num"],
+    [y.days_without_data == null ? "" : y.days_without_data > 0 ? `${y.days_without_data} *` : "0", "num"],
   ]));
-  fill("t-periods", r.return_periods.map((p) => [
-    [t().years(p.period)], [ha(p.footprint_ha), "num"], [p.beyond_record ? t().beyond : "", "note"],
+  const gapDays = r.years.reduce((sum, y) => sum + (y.days_without_data || 0), 0);
+  $("gap-hint").hidden = gapDays === 0;
+  $("often-hint").textContent = t()["often-hint"](r.record.seasons);
+  // A period longer than the record would only repeat the worst year.
+  fill("t-periods", r.return_periods.filter((p) => !p.beyond_record).map((p) => [
+    [t().years(p.period)], [ha(p.footprint_ha), "num"],
   ]));
   const when = (iso) => iso.slice(0, 10);
   fill("t-events", r.largest_events.map((e) => [[when(e.first)], [when(e.last)], [ha(e.ha_in_area), "num"]]));
-  const list = t().caveatList ? t().caveatList.map((c) => c.replace("{n}", r.record.seasons)) : r.caveats;
+  const list = t().caveatList(r, gapDays);
   $("caveats").replaceChildren(...list.map((c) => {
     const li = document.createElement("li");
     li.textContent = c;
@@ -418,6 +487,7 @@ form.addEventListener("submit", async (event) => {
       const index = await indexReady;
       if (!index) throw new Error(t().errData);
       options.record = [index.first_year, index.last_year];
+      if (index.data_gaps) options.data_gaps = index.data_gaps.map((g) => ({ first: g.first, last: g.last }));
       builder = new AreaReportBuilder(area, JSON.stringify(options));
       const names = tilesFor(area, margin, index);
       if (names.length > MAX_TILES) throw new Error(t().errLarge(names.length, MAX_TILES));
@@ -452,14 +522,35 @@ form.addEventListener("submit", async (event) => {
 });
 
 $("download").addEventListener("click", () => {
-  if (!lastJson) return;
-  const url = URL.createObjectURL(new Blob([JSON.stringify(JSON.parse(lastJson), null, 2) + "\n"], { type: "application/json" }));
+  if (lastJson) save(JSON.stringify(JSON.parse(lastJson), null, 2) + "\n", "application/json", "report.json");
+});
+function save(text, type, name) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = "report.json";
+  a.download = name;
   a.click();
   URL.revokeObjectURL(url);
-});
+}
 
+$("csv-out").addEventListener("click", () => {
+  if (!lastReport) return;
+  const lines = ["year,hotspots,hotspot_groups,ha_under_hotspots,share_of_place,days_without_data"];
+  for (const y of lastReport.years) {
+    lines.push([y.year, y.detections, y.events, y.footprint_ha, y.share_of_area, y.days_without_data ?? ""].join(","));
+  }
+  save(lines.join("\n") + "\n", "text/csv", "years.csv");
+});
+$("copy").addEventListener("click", async () => {
+  remember();
+  try {
+    await navigator.clipboard.writeText(location.href);
+    $("copy").textContent = t().copied;
+    setTimeout(() => { $("copy").textContent = t().link; }, 2000);
+  } catch { /* the address bar already holds the link */ }
+});
+$("print").addEventListener("click", () => window.print());
+
+const linked = recall();
 applyLanguage();
-setBox(PLACES[0].box);
+if (linked) { $("place").value = "custom"; setBox(linked); } else setBox(PLACES[0].box);

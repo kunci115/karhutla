@@ -12,6 +12,7 @@ NASA FIRMS VIIRS 375 m hotspot CSV files. License MIT.
 | Next-day hotspot spread | `karhutla spread`, crate `karhutla-spread` |
 | Loss curves (ELT, YLT, OEP/AEP, AAL) | `karhutla loss run`, crate `karhutla-loss` |
 | Fire history of one polygon, as JSON for an interface | `karhutla report --area`, crate `karhutla-report` |
+| The same for every polygon of a collection (portfolio screening) | `karhutla report --area fc.geojson --per-feature` |
 | The same in a browser or Node, nothing uploaded | crate `karhutla-wasm` (`AreaReportBuilder`: `addCsv`, `finish`, `cells` for a map), demo in `web/` |
 
 Install the CLI: `cargo install --git https://github.com/kunci115/karhutla karhutla-cli`.
@@ -20,9 +21,9 @@ The crates are not on crates.io yet; depend on them by git.
 ## Online data
 
 `karhutla tiles` cuts FIRMS files into gzip CSV squares of one degree plus an
-`index.json` (schema `karhutla.tiles/1`: years covered, rows and bytes per
+`index.json` (schema `karhutla.tiles/1`: years covered, `data_gaps`, rows and bytes per
 square). The demo fetches `data/tiles/<S03_E113>.csv.gz` for the squares around
-an area and passes `record: [first_year, last_year]` from the index, because
+an area and passes `record: [first_year, last_year]` and `data_gaps` from the index, because
 the rows near an area do not show quiet years.
 
 ## Inputs
@@ -43,6 +44,13 @@ returns an `Outcome` with `curves`, `intervals`, `aal`, `aal_exact`. A runnable
 example is the doctest in `crates/karhutla-loss/src/lib.rs`.
 
 ## Things to get right
+
+- `--input` takes files or a directory of `.csv` files; a directory must hold
+  one satellite only.
+- `years[].days_without_data` marks satellite outages. A year with such days
+  reads lower than it was; do not report it as a quiet year.
+- Footprint hectares are not burned area (2 to 3 times larger in validation).
+  Events are hotspot groups, not a count of fires.
 
 - The record length is the number of seasons the input files cover. With S
   seasons there are S distinct annual outcomes; `beyond_record` marks return

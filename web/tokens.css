@@ -21,3 +21,7 @@
 :root { --color-data: #5b9ad8; --color-data-dim: #2f4f70; }
 /* sequential ramp for the map, one hue, brighter = more years (dark surface) */
 :root { --data-1: #26425e; --data-2: #34618f; --data-3: #4a82bf; --data-4: #6aa5e0; --data-5: #a9d0f7; }
+/* on paper: dark ink on white, the same roles */
+@media print {
+  :root { --color-paper: #fff; --color-paper-2: #fff; --color-paper-3: #f4f4f2; --color-ink: #111; --color-ink-2: #222; --color-muted: #555; --color-rule: #bbb; --color-rule-2: #ddd; --color-data: #2f6fb0; --color-data-dim: #8fb3d6; }
+}
