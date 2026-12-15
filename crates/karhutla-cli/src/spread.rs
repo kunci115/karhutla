@@ -1,5 +1,5 @@
 //! `spread backtest` and `spread predict`.
-use crate::common::{filters, hash, parse_years, CliError, InputArgs};
+use crate::common::{area, filters, hash, parse_years, CliError, InputArgs};
 use clap::{Args, Subcommand};
 use karhutla_core::{BBox, CellSampler, UtcMinutes};
 use karhutla_io::{FloatRaster, InputHash, Raster};
@@ -115,23 +115,6 @@ fn load(input: &InputArgs, wind: &Path, only: Option<i64>) -> Result<Data, CliEr
         env: Wind { days, peat },
         inputs,
     })
-}
-
-/// A box around every detection, with room for the cells next to them.
-fn area(detections: &[karhutla_core::Detection]) -> BBox {
-    let mut area = BBox {
-        west: f64::MAX,
-        south: f64::MAX,
-        east: f64::MIN,
-        north: f64::MIN,
-    };
-    for d in detections {
-        area.west = area.west.min(d.lon - 0.1);
-        area.south = area.south.min(d.lat - 0.1);
-        area.east = area.east.max(d.lon + 0.1);
-        area.north = area.north.max(d.lat + 0.1);
-    }
-    area
 }
 
 /// Day and component from a name such as `u_2019.09.15.tif`.

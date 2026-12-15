@@ -1,6 +1,7 @@
 mod calibrate;
 mod common;
 mod hazard;
+mod loss;
 mod spread;
 mod validate;
 
@@ -59,6 +60,11 @@ enum Command {
         #[command(subcommand)]
         command: spread::Command,
     },
+    /// Event loss table, year loss table and exceedance curves.
+    Loss {
+        #[command(subcommand)]
+        command: loss::Command,
+    },
 }
 
 fn run_events(input: &InputArgs, link: &LinkArgs) -> Result<(), CliError> {
@@ -101,6 +107,7 @@ fn main() -> ExitCode {
             .and_then(|()| validate::run(&input, &link, &against)),
         Command::Hazard { command } => hazard::run(&command),
         Command::Spread { command } => spread::run(&command),
+        Command::Loss { command } => loss::run_command(&command),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

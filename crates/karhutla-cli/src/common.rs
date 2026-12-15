@@ -65,6 +65,23 @@ pub fn annotate_from(input: &InputArgs, catalog: &mut Catalog) -> Result<(), Cli
     Ok(())
 }
 
+/// A box around every detection, with room for the cells next to them.
+pub fn area(detections: &[Detection]) -> BBox {
+    let mut area = BBox {
+        west: f64::MAX,
+        south: f64::MAX,
+        east: f64::MIN,
+        north: f64::MIN,
+    };
+    for d in detections {
+        area.west = area.west.min(d.lon - 0.1);
+        area.south = area.south.min(d.lat - 0.1);
+        area.east = area.east.max(d.lon + 0.1);
+        area.north = area.north.max(d.lat + 0.1);
+    }
+    area
+}
+
 pub struct Loaded {
     pub detections: Vec<Detection>,
     pub report: FilterReport,
