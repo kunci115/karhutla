@@ -1,6 +1,7 @@
 //! Loss engine: events, exposure and damage curves in, an event loss table, a
 //! year loss table, exceedance curves and the average annual loss out.
 //! No file I/O lives here.
+mod curves;
 pub mod dist;
 mod elt;
 mod event;
@@ -9,6 +10,7 @@ mod parametric;
 mod simulate;
 mod vulnerability;
 
+pub use curves::{aal, curves, CurvePoint};
 pub use elt::{Elt, EltRow};
 pub use event::{event_loss, EventLoss};
 pub use exposure::{Exposure, ExposureRow};
