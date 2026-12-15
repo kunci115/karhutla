@@ -42,6 +42,7 @@ const TEXT = {
     headline: (r, ha, pct) => r.summary.years_with_fire === 0
       ? `No hotspot was detected here in ${r.record.seasons} years of satellite record.`
       : `Satellites saw at least one hotspot here in ${r.summary.years_with_fire} of ${r.record.seasons} years. The worst year was ${r.summary.worst_year}, when hotspots covered ${ha(r.summary.worst_year_footprint_ha)} ha (${pct} of the place).`,
+    pick: "Pick an example place…", "no-box": "No place yet. Draw a box on the map, or pick an example.", errNoBox: "Draw a box on the map first, or pick an example place.",
     errBox: "The box needs west smaller than east and south smaller than north.",
     errNone: "No hotspot was ever recorded around this place in the online data, which covers Indonesia only. Check the place.",
     errLarge: (n, max) => `This place is too large for the page (${n} data squares, the limit is ${max}). Pick a smaller place.`,
@@ -85,6 +86,7 @@ const TEXT = {
     headline: (r, ha, pct) => r.summary.years_with_fire === 0
       ? `Tidak ada titik panas yang terdeteksi di sini selama ${r.record.seasons} tahun catatan satelit.`
       : `Satelit melihat setidaknya satu titik panas di sini pada ${r.summary.years_with_fire} dari ${r.record.seasons} tahun. Tahun terburuk adalah ${r.summary.worst_year}: titik panas mencakup ${ha(r.summary.worst_year_footprint_ha)} ha (${pct} dari wilayah ini).`,
+    pick: "Pilih tempat contoh…", "no-box": "Belum ada tempat. Gambar kotak di peta, atau pilih contoh.", errNoBox: "Gambar kotak di peta dulu, atau pilih tempat contoh.",
     errBox: "Kotak harus punya barat lebih kecil dari timur dan selatan lebih kecil dari utara.",
     errNone: "Tidak pernah ada titik panas tercatat di sekitar tempat ini dalam data online, yang hanya mencakup Indonesia. Periksa tempatnya.",
     errLarge: (n, max) => `Tempat ini terlalu besar untuk halaman ini (${n} petak data, batasnya ${max}). Pilih tempat yang lebih kecil.`,
@@ -131,6 +133,7 @@ function applyLanguage() {
   }
   $("lang").textContent = t().other;
   fillPlaces();
+  if ($("west").value === "") $("box-text").textContent = t()["no-box"];
   if ($("draw").getAttribute("aria-pressed") === "true") $("draw").textContent = t().drawing;
   if (lastReport) render(lastReport, lastCells);
 }
@@ -159,9 +162,24 @@ function setBox([w, s, e, n], fly = true) {
   const r = (x) => Math.round(x * 1000) / 1000;
   $("west").value = r(w); $("south").value = r(s); $("east").value = r(e); $("north").value = r(n);
   boxLayer.setBounds([[s, w], [n, e]]);
+  boxLayer.setStyle({ opacity: 1 });
+  errorBox.hidden = true;
   $("box-text").textContent = `${r(w)}, ${r(s)}, ${r(e)}, ${r(n)}`;
   remember();
   if (fly) map.fitBounds([[s, w], [n, e]], { padding: [40, 40], maxZoom: 11 });
+}
+/** No box at the start: the person draws one or picks an example. */
+function clearBox() {
+  for (const id of ["west", "south", "east", "north"]) $(id).value = "";
+  boxLayer.setBounds([[0, 0], [0, 0]]);
+  boxLayer.setStyle({ opacity: 0 });
+  $("box-text").textContent = t()["no-box"];
+  $("place").value = "";
+}
+/** After a drag that made no box: keep the one there was, or none. */
+function keepBox() {
+  const [w, s, e, n] = getBox();
+  if (w < e && s < n) setBox([w, s, e, n], false); else clearBox();
 }
 /** The place and language in the address, so a link opens the same view. */
 function remember() {
@@ -177,8 +195,9 @@ function recall() {
 }
 function fillPlaces() {
   const select = $("place");
-  const current = select.value || "0";
+  const current = select.value;
   select.replaceChildren(
+    new Option(t().pick, ""),
     ...PLACES.map((p, i) => new Option(p[lang], String(i))),
     new Option(t().custom, "custom"),
   );
@@ -186,6 +205,7 @@ function fillPlaces() {
 }
 $("place").addEventListener("change", () => {
   const i = $("place").value;
+  if (i === "") return;
   if (i !== "custom") { fileArea = null; $("area").value = ""; setBox(PLACES[Number(i)].box); }
 });
 for (const id of ["west", "south", "east", "north"]) {
@@ -213,6 +233,7 @@ mapEl.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   try { mapEl.setPointerCapture(e.pointerId); } catch { /* the drag still works inside the map */ }
   corner = map.mouseEventToLatLng(e);
+  boxLayer.setStyle({ opacity: 1 });
 });
 mapEl.addEventListener("pointermove", (e) => {
   if (drawing && corner) boxLayer.setBounds(L.latLngBounds(corner, map.mouseEventToLatLng(e)));
@@ -221,14 +242,14 @@ mapEl.addEventListener("pointercancel", () => {
   if (!drawing) return;
   corner = null;
   setDrawing(false);
-  setBox(getBox(), false);
+  keepBox();
 });
 mapEl.addEventListener("pointerup", (e) => {
   if (!drawing || !corner) return;
   const b = L.latLngBounds(corner, map.mouseEventToLatLng(e));
   corner = null;
   setDrawing(false);
-  if (b.getEast() - b.getWest() < 0.005 || b.getNorth() - b.getSouth() < 0.005) return setBox(getBox(), false);
+  if (b.getEast() - b.getWest() < 0.005 || b.getNorth() - b.getSouth() < 0.005) return keepBox();
   fileArea = null; $("area").value = "";
   $("place").value = "custom";
   setBox([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], false);
@@ -303,6 +324,7 @@ async function gunzip(response) {
 function areaText() {
   if (fileArea) return fileArea;
   const [w, s, e, n] = getBox();
+  if ([w, s, e, n].every((x) => x === 0)) throw new Error(t().errNoBox);
   if (![w, s, e, n].every(Number.isFinite) || w >= e || s >= n) throw new Error(t().errBox);
   const i = $("place").value;
   const name = i === "custom" ? `${w}, ${s}, ${e}, ${n}` : PLACES[Number(i)][lang];
@@ -586,4 +608,4 @@ $("print").addEventListener("click", () => window.print());
 
 const linked = recall();
 applyLanguage();
-if (linked) { $("place").value = "custom"; setBox(linked); } else setBox(PLACES[0].box);
+if (linked) { $("place").value = "custom"; setBox(linked); } else clearBox();
