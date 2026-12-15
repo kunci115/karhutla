@@ -132,3 +132,13 @@ td:first-child { white-space: nowrap; }
 
 .burned-list { list-style: none; margin: var(--space-xs) 0 0; padding: 0; display: grid; gap: var(--space-xs); }
 .burned-list li { display: grid; grid-template-columns: minmax(0, 1fr) 7rem; gap: var(--space-sm); align-items: center; font-size: var(--text-sm); overflow-wrap: anywhere; }
+
+details.burned-box { margin-top: var(--space-md); }
+details.burned-box > summary, details > summary { text-decoration: underline; text-underline-offset: 3px; color: var(--color-ink-2); }
+details.inner { margin-top: var(--space-sm); }
+.privacy { color: var(--color-ink-2); }
+.burned-list li.bad input { border-color: var(--color-error); }
+.burned-list { grid-template-columns: minmax(0, 1fr); }
+.burned-list li { grid-template-columns: minmax(0, 1fr) 6rem auto; }
+button.link { background: none; border: 0; color: var(--color-muted); text-decoration: underline; cursor: pointer; font: inherit; min-height: 32px; }
+.dim { color: var(--color-muted); }

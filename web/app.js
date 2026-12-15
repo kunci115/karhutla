@@ -20,13 +20,16 @@ const TEXT = {
     place: "Pick a place", custom: "The box I drew", draw: "Or draw a box on the map", drawing: "Drag on the map to draw the box",
     run: "Show the hotspot record", idle: "Nothing is uploaded. Only the data around the place is downloaded.",
     advanced: "More options", west: "West", south: "South", east: "East", north: "North",
-    burnedfiles: "Compare with a burned-area map (optional)",
-    "burned-help": "One GeoTIFF file per year, in latitude and longitude (EPSG:4326), where 1 means burned and 0 means not burned. Put the year in the file name, for example burned_2019.tif; several files for one year, such as its months, are united. The file stays on your computer.",
-    "burned-how": "How to make such a file", "th-burned": "Burned, your map (ha)", "burned-year": "year",
-    errBurnedYear: (name) => `Tell me the year of ${name} (a number such as 2019), in the list under More options.`,
-    burnedHint: (ratio, n) => `Burned area comes from your map, for ${n} ${n === 1 ? "year" : "years"}. In those years the hotspots covered ${ratio} times the burned area. Both are satellite products with their own errors.`,
-    burnedOther: (name, n) => `${name}: ${n} pixels in your place have a value other than 0 and 1, and none has 1. Only the value 1 counts as burned, so this map may use other codes.`,
-    burnedNone: (name) => `${name}: no pixel in your place is marked burned.`,
+    burnedfiles: "Have a map of burned land? Add it to compare (optional)",
+    "burned-privacy": "The file stays in this browser. It is not sent anywhere.",
+    "burned-lead": "One map for each year. Burned ground must be marked 1, everything else 0. The year is read from the file name (for example peta_2019.tif); you can correct it in the list.",
+    "burned-need": "What kind of file is this?", "burned-need-d": "A GeoTIFF (.tif) map in latitude and longitude (EPSG:4326). Several files for one year, such as its months, are combined. Not sure? Ask whoever made the map, or skip this step: the report works without it.",
+    remove: "Remove", nomap: "no map",
+    "burned-how": "Where to find such a map", "th-burned": "Burned, your map (ha)", "burned-year": "year",
+    errBurnedYear: (name) => `Not run yet: ${name} needs a year. Type it in the box next to the file (for example 2019), then press the button again. Nothing was sent.`,
+    burnedHint: (years, fp, burned, ratio, of) => `Compared over ${years}${of}: ${fp} ha under hotspots against ${burned} ha burned on your map, a ratio of ${ratio}. These are two different ways of measuring, so this is not a score of right or wrong; it changes with place and vegetation (about 2 to 3 in the Indonesia check, about 0.5 in central Brazil).${years.includes(",") ? "" : " Only one year, so treat it as a rough comparison."}`,
+    burnedOther: (name, n) => `${name}: nothing in your place is marked 1, so no burned land was counted. This map may use other codes (${n} pixels have a higher value). Only 1 counts as burned.`,
+    burnedNone: (name) => `${name}: nothing in your place is marked 1, so no burned land was counted. Either nothing burned here that year, or the map uses other codes.`,
     areafile: "Or an area file (GeoJSON or KML polygon)", ownfiles: "Use my own FIRMS files instead of the online data",
     margin: "Margin around the area (degrees)", legend: "Years each square was hit (a square is 375 m)", "legend-note": "Squares are counted one by one, so the most-hit square can have fewer years than the whole place. Click a square to read its count.", "f-years-hint": "A year counts if even one hotspot touched the place.",
     "square-hit": (a, b) => `This square was hit in ${a} of ${b} years`,
@@ -76,13 +79,16 @@ const TEXT = {
     place: "Pilih tempat", custom: "Kotak yang saya gambar", draw: "Atau gambar kotak di peta", drawing: "Seret di peta untuk menggambar kotak",
     run: "Tampilkan catatan titik panas", idle: "Tidak ada yang diunggah. Hanya data di sekitar tempat itu yang diunduh.",
     advanced: "Pilihan lain", west: "Barat", south: "Selatan", east: "Timur", north: "Utara",
-    burnedfiles: "Bandingkan dengan peta luas terbakar (opsional)",
-    "burned-help": "Satu file GeoTIFF per tahun, dalam lintang dan bujur (EPSG:4326), dengan 1 berarti terbakar dan 0 berarti tidak. Tulis tahunnya di nama file, misalnya burned_2019.tif; beberapa file untuk satu tahun, seperti bulan-bulannya, digabung. File tetap di komputermu.",
-    "burned-how": "Cara membuat file seperti ini", "th-burned": "Terbakar, peta Anda (ha)", "burned-year": "tahun",
-    errBurnedYear: (name) => `Beri tahu tahun untuk ${name} (angka seperti 2019), di daftar bawah Pilihan lain.`,
-    burnedHint: (ratio, n) => `Luas terbakar berasal dari peta Anda, untuk ${n} tahun. Pada tahun-tahun itu titik panas mencakup ${ratio} kali luas terbakar. Keduanya produk satelit dengan kesalahan masing-masing.`,
-    burnedOther: (name, n) => `${name}: ${n} piksel di tempat Anda bernilai selain 0 dan 1, dan tidak ada yang bernilai 1. Hanya nilai 1 yang dihitung terbakar, jadi peta ini mungkin memakai kode lain.`,
-    burnedNone: (name) => `${name}: tidak ada piksel di tempat Anda yang ditandai terbakar.`,
+    burnedfiles: "Punya peta lahan terbakar? Tambahkan untuk membandingkan (opsional)",
+    "burned-privacy": "File tetap di peramban ini dan tidak dikirim ke mana pun.",
+    "burned-lead": "Satu peta per tahun. Lahan terbakar bertanda 1, selain itu 0. Tahun dibaca dari nama file (misalnya peta_2019.tif); bisa diperbaiki di daftar.",
+    "burned-need": "File jenis apa ini?", "burned-need-d": "Peta GeoTIFF (.tif) dalam lintang dan bujur (EPSG:4326). Beberapa file untuk satu tahun, seperti bulan-bulannya, digabung. Tidak yakin? Tanyakan ke pembuat peta, atau lewati langkah ini: laporan tetap jalan tanpanya.",
+    remove: "Hapus", nomap: "tanpa peta",
+    "burned-how": "Di mana mencari peta seperti ini", "th-burned": "Terbakar, peta Anda (ha)", "burned-year": "tahun",
+    errBurnedYear: (name) => `Belum dijalankan: ${name} perlu tahun. Ketik di kotak di sebelah file (misalnya 2019), lalu tekan tombolnya lagi. Tidak ada yang terkirim.`,
+    burnedHint: (years, fp, burned, ratio, of) => `Dibandingkan pada ${years}${of}: ${fp} ha tercakup titik panas, dibanding ${burned} ha terbakar menurut peta Anda, rasio ${ratio}. Ini dua cara mengukur yang berbeda, bukan nilai benar atau salah; angkanya berubah menurut tempat dan vegetasi (sekitar 2 sampai 3 pada uji Indonesia, sekitar 0,5 di Brasil tengah).${years.includes(",") ? "" : " Hanya satu tahun, jadi anggap sebagai perbandingan kasar."}`,
+    burnedOther: (name, n) => `${name}: tidak ada yang bertanda 1 di tempat Anda, jadi tidak ada lahan terbakar yang dihitung. Peta ini mungkin memakai kode lain (${n} piksel bernilai lebih tinggi). Hanya 1 yang dihitung terbakar.`,
+    burnedNone: (name) => `${name}: tidak ada yang bertanda 1 di tempat Anda, jadi tidak ada lahan terbakar yang dihitung. Entah tidak ada yang terbakar di sini pada tahun itu, atau peta memakai kode lain.`,
     areafile: "Atau file area (poligon GeoJSON atau KML)", ownfiles: "Pakai file FIRMS saya sendiri, bukan data online",
     margin: "Jarak tambahan di sekitar area (derajat)", legend: "Berapa tahun tiap petak terkena (1 petak = 375 m)", "legend-note": "Tiap petak dihitung sendiri, jadi petak terparah bisa lebih sedikit tahunnya daripada seluruh wilayah. Klik petak untuk melihat angkanya.", "f-years-hint": "Satu tahun dihitung jika ada satu titik panas saja di wilayah ini.",
     "square-hit": (a, b) => `Petak ini terkena titik panas pada ${a} dari ${b} tahun`,
@@ -189,7 +195,8 @@ const cellLayer = L.layerGroup().addTo(map);
 let fileArea = null;
 
 function getBox() {
-  return ["west", "south", "east", "north"].map((id) => Number($(id).value));
+  // An empty box is not 0: it would make a sliver reaching the equator.
+  return ["west", "south", "east", "north"].map((id) => ($(id).value.trim() === "" ? NaN : Number($(id).value)));
 }
 function setBox([w, s, e, n], fly = true) {
   const r = (x) => Math.round(x * 1000) / 1000;
@@ -340,11 +347,17 @@ function listBurned() {
     const year = document.createElement("input");
     year.type = "number"; year.min = "1900"; year.max = "2200"; year.step = "1";
     year.value = m.year ?? ""; year.setAttribute("aria-label", `${t()["burned-year"]}: ${m.file.name}`);
-    year.addEventListener("input", () => { m.year = year.value === "" ? null : Number(year.value); });
-    li.append(label, year);
+    year.placeholder = t()["burned-year"];
+    year.addEventListener("input", () => { m.year = year.value === "" ? null : Number(year.value); li.classList.remove("bad"); });
+    const remove = document.createElement("button");
+    remove.type = "button"; remove.textContent = t().remove; remove.className = "link";
+    remove.addEventListener("click", () => { burnedMaps = burnedMaps.filter((x) => x !== m); listBurned(); });
+    li.append(label, year, remove);
+    m.li = li; m.input = year;
     return li;
   }));
 }
+const yearOk = (m) => Number.isInteger(m.year) && m.year >= 1900 && m.year <= 2200;
 $("burned").addEventListener("change", () => {
   burnedMaps = [...$("burned").files].sort((a, b) => a.name.localeCompare(b.name)).map((file) => ({ file, year: yearOf(file.name) }));
   listBurned();
@@ -562,13 +575,20 @@ function render(r, cells) {
   drawCells(cells, r.record.seasons);
   fill("t-years", r.years.map((y) => [
     [y.year], [y.detections.toLocaleString(lang), "num"], [y.events.toLocaleString(lang), "num"],
-    [ha(y.footprint_ha), "num"], [pct(y.share_of_area), "num"],
+    [ha(y.footprint_ha), "num"],
+    ...(r.burned ? [y.burned_ha == null ? [t().nomap, "num dim"] : [ha(y.burned_ha), "num"]] : []),
+    [pct(y.share_of_area), "num"],
     [y.days_without_data == null ? "" : y.days_without_data > 0 ? `${y.days_without_data} *` : "0", "num"],
-    ...(r.burned ? [[y.burned_ha == null ? "" : ha(y.burned_ha), "num"]] : []),
   ]));
   $("th-burned").hidden = !r.burned;
   const burnedText = [];
-  if (r.burned && r.burned.footprint_to_burned != null) burnedText.push(t().burnedHint(r.burned.footprint_to_burned.toLocaleString(lang, { maximumFractionDigits: 2 }), r.burned.years_with_map.length));
+  if (r.burned && r.burned.footprint_to_burned != null) {
+    const compared = r.years.filter((y) => y.burned_ha != null);
+    const fp = compared.reduce((sum, y) => sum + y.footprint_ha, 0);
+    const bu = compared.reduce((sum, y) => sum + y.burned_ha, 0);
+    const of = compared.length < r.years.length ? ` (${compared.length}/${r.years.length})` : "";
+    burnedText.push(t().burnedHint(compared.map((y) => y.year).join(", "), ha(fp), ha(bu), r.burned.footprint_to_burned.toLocaleString(lang, { maximumFractionDigits: 2 }), of));
+  }
   burnedText.push(...lastBurnedNotes);
   $("burned-hint").textContent = burnedText.join(" ");
   $("burned-hint").hidden = burnedText.length === 0;
@@ -598,6 +618,16 @@ const paint = () => new Promise((r) => setTimeout(r, 0));
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   errorBox.hidden = true;
+  // Before anything is downloaded, and without clearing the result on screen.
+  const noYear = burnedMaps.find((m) => !yearOk(m));
+  if (noYear) {
+    $("burned-box").open = true;
+    noYear.li.classList.add("bad");
+    noYear.input.focus();
+    errorBox.textContent = t().errBurnedYear(noYear.file.name);
+    errorBox.hidden = false;
+    return;
+  }
   const controls = form.querySelectorAll("input, button, select");
   controls.forEach((c) => { c.disabled = true; });
   try {
@@ -638,9 +668,6 @@ form.addEventListener("submit", async (event) => {
       }
     }
     const burnedNotes = [];
-    for (const m of burnedMaps) {
-      if (!Number.isInteger(m.year) || m.year < 1900 || m.year > 2200) throw new Error(t().errBurnedYear(m.file.name));
-    }
     for (const m of burnedMaps) {
       say(t().reading(m.file.name, burnedMaps.indexOf(m) + 1, burnedMaps.length), true);
       await paint();

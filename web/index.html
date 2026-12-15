@@ -52,6 +52,19 @@
       </div>
       <div id="error" class="error" role="alert" hidden></div>
 
+      <details class="burned-box" id="burned-box">
+        <summary data-t="burnedfiles">Have a map of burned land? Add it to compare (optional)</summary>
+        <p class="hint privacy" data-t="burned-privacy">The file stays in this browser. It is not sent anywhere.</p>
+        <p class="hint" data-t="burned-lead">One map for each year. Burned ground must be marked 1, everything else 0. The year is read from the file name (for example peta_2019.tif); you can correct it in the list.</p>
+        <input id="burned" type="file" accept=".tif,.tiff,image/tiff" multiple aria-label="Burned-area maps">
+        <ul id="burned-list" class="burned-list"></ul>
+        <details class="inner">
+          <summary data-t="burned-need">What kind of file is this?</summary>
+          <p class="hint" data-t="burned-need-d">A GeoTIFF (.tif) map in latitude and longitude (EPSG:4326). Several files for one year, such as its months, are combined. Not sure? Ask whoever made the map, or skip this step: the report works without it.</p>
+          <p class="hint"><a href="https://github.com/kunci115/karhutla/blob/main/docs/report.md" rel="noopener" data-t="burned-how">Where to find such a map</a></p>
+        </details>
+      </details>
+
       <details>
         <summary data-t="advanced">More options</summary>
         <div class="box">
@@ -66,11 +79,6 @@
         <input id="csv" type="file" accept=".csv,text/csv" multiple>
         <label for="margin" data-t="margin">Margin around the area (degrees)</label>
         <input id="margin" type="number" min="0" max="2" step="0.05" value="0.25" inputmode="decimal">
-        <label for="burned" data-t="burnedfiles">Compare with a burned-area map (optional)</label>
-        <input id="burned" type="file" accept=".tif,.tiff,image/tiff" multiple>
-        <p class="hint" data-t="burned-help">One GeoTIFF file per year, in latitude and longitude (EPSG:4326), where 1 means burned and 0 means not burned. Put the year in the file name, for example burned_2019.tif; several files for one year, such as its months, are united. The file stays on your computer.</p>
-        <p class="hint"><a href="https://github.com/kunci115/karhutla/blob/main/docs/report.md" rel="noopener" data-t="burned-how">How to make such a file</a></p>
-        <ul id="burned-list" class="burned-list"></ul>
       </details>
     </form>
 
@@ -113,7 +121,7 @@
     <section class="two">
       <div>
         <h2 data-t="by-year">Year by year</h2>
-        <div class="scroll"><table id="t-years"><thead><tr><th data-t="th-year">Year</th><th class="num" data-t="th-det">Hotspots</th><th class="num" data-t="th-ev">Hotspot groups</th><th class="num" data-t="th-ha">Under hotspots (ha)</th><th class="num" data-t="th-share">Share of the place</th><th class="num" data-t="th-gap">Days without data</th><th class="num" id="th-burned" data-t="th-burned" hidden>Burned, your map (ha)</th></tr></thead><tbody></tbody></table></div>
+        <div class="scroll"><table id="t-years"><thead><tr><th data-t="th-year">Year</th><th class="num" data-t="th-det">Hotspots</th><th class="num" data-t="th-ev">Hotspot groups</th><th class="num" data-t="th-ha">Under hotspots (ha)</th><th class="num" id="th-burned" data-t="th-burned" hidden>Burned, your map (ha)</th><th class="num" data-t="th-share">Share of the place</th><th class="num" data-t="th-gap">Days without data</th></tr></thead><tbody></tbody></table></div>
         <p class="hint" id="burned-hint" hidden></p>
         <p class="hint" id="gap-hint" data-t="gap-hint" hidden>* The satellite data is missing on some days of this year, so it reads lower than it was.</p>
       </div>
