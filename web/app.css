@@ -142,3 +142,6 @@ details.inner { margin-top: var(--space-sm); }
 .burned-list li { grid-template-columns: minmax(0, 1fr) 6rem auto; }
 button.link { background: none; border: 0; color: var(--color-muted); text-decoration: underline; cursor: pointer; font: inherit; min-height: 32px; }
 .dim { color: var(--color-muted); }
+
+.point-row { display: grid; grid-template-columns: minmax(0, 1fr) 6rem auto; gap: var(--space-xs); align-items: center; }
+.point-row input { min-height: 40px; padding: var(--space-xs) var(--space-sm); background: var(--color-paper); color: var(--color-ink); border: var(--rule-hair) solid var(--color-muted); border-radius: 0; font-family: var(--font-outlier); }

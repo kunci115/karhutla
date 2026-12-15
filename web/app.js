@@ -17,6 +17,10 @@ const TEXT = {
     other: "Bahasa Indonesia", source: "Source", title: "Where have fire hotspots been detected?",
     lead: "Pick a place in Indonesia. You get its record of satellite fire hotspots, {years}.",
     satellite: "Satellite", satSnpp: "S-NPP, 2012 to Nov 2026 (ended)", satN20: "NOAA-20, 2018 to Dec 2026",
+    point: "Or type a point: latitude, longitude", pointgo: "Use this point", "point-help": "Paste it from a map app. The place becomes a square around the point, with this radius.",
+    errPoint: "I could not read that. Type two numbers, latitude then longitude, for example -2.2, 113.9.",
+    share: "Copy a short summary", shared: "Summary copied",
+    shareText: (headline, url) => `${headline} Source: NASA satellite hotspots (VIIRS), read with karhutla. Hotspots are not the same as burned land. ${url}`,
     place: "Pick a place", custom: "The box I drew", draw: "Or draw a box on the map", drawing: "Drag on the map to draw the box",
     run: "Show the hotspot record", idle: "Nothing is uploaded. Only the data around the place is downloaded.",
     advanced: "More options", west: "West", south: "South", east: "East", north: "North",
@@ -76,6 +80,10 @@ const TEXT = {
     other: "English", source: "Kode sumber", title: "Di mana titik panas pernah terdeteksi?",
     lead: "Pilih satu tempat di Indonesia. Anda mendapat catatan titik panas satelit di sana, {years}.",
     satellite: "Satelit", satSnpp: "S-NPP, 2012 sampai Nov 2026 (berhenti)", satN20: "NOAA-20, 2018 sampai Des 2026",
+    point: "Atau ketik satu titik: lintang, bujur", pointgo: "Pakai titik ini", "point-help": "Tempel dari aplikasi peta. Tempatnya menjadi persegi di sekitar titik itu, sejauh radius ini.",
+    errPoint: "Saya tidak bisa membacanya. Ketik dua angka, lintang lalu bujur, misalnya -2.2, 113.9.",
+    share: "Salin ringkasan singkat", shared: "Ringkasan disalin",
+    shareText: (headline, url) => `${headline} Sumber: titik panas satelit NASA (VIIRS), dibaca dengan karhutla. Titik panas tidak sama dengan lahan terbakar. ${url}`,
     place: "Pilih tempat", custom: "Kotak yang saya gambar", draw: "Atau gambar kotak di peta", drawing: "Seret di peta untuk menggambar kotak",
     run: "Tampilkan catatan titik panas", idle: "Tidak ada yang diunggah. Hanya data di sekitar tempat itu yang diunduh.",
     advanced: "Pilihan lain", west: "Barat", south: "Selatan", east: "Timur", north: "Utara",
@@ -267,6 +275,26 @@ for (const id of ["west", "south", "east", "north"]) {
     if (b.every(Number.isFinite) && b[0] < b[2] && b[1] < b[3]) { $("place").value = "custom"; setBox(b); }
   });
 }
+
+// A point and a radius: no map app needed, and nothing leaves the page.
+function readPoint(text) {
+  const m = text.replace(/\u2212/g, "-").match(/(-?\d+(?:[.,]\d+)?)\D+?(-?\d+(?:[.,]\d+)?)/);
+  if (!m) return null;
+  const lat = Number(m[1].replace(",", ".")), lon = Number(m[2].replace(",", "."));
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? [lat, lon] : null;
+}
+function usePoint() {
+  const p = readPoint($("point").value);
+  if (!p) { fail(t().errPoint); return; }
+  const km = Number($("radius").value);
+  const dLat = km / 111.32;
+  const dLon = km / (111.32 * Math.max(0.05, Math.cos((p[0] * Math.PI) / 180)));
+  fileArea = null; $("area").value = "";
+  $("place").value = "custom";
+  setBox([p[1] - dLon, p[0] - dLat, p[1] + dLon, p[0] + dLat]);
+}
+$("point-go").addEventListener("click", usePoint);
+$("point").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); usePoint(); } });
 
 // Drawing: press, drag, release.
 let drawing = false;
@@ -724,6 +752,17 @@ $("copy").addEventListener("click", async () => {
     $("copy").textContent = t().copied;
     setTimeout(() => { $("copy").textContent = t().link; }, 2000);
   } catch { /* the address bar already holds the link */ }
+});
+$("share").addEventListener("click", async () => {
+  if (!lastReport) return;
+  remember();
+  const r = lastReport;
+  const headline = t().headline(r, ha, pct(r.summary.worst_year_footprint_ha / r.area.area_ha));
+  try {
+    await navigator.clipboard.writeText(t().shareText(headline, location.href));
+    $("share").textContent = t().shared;
+    setTimeout(() => { $("share").textContent = t().share; }, 2000);
+  } catch { /* nothing to fall back to: the text is on the page */ }
 });
 $("print").addEventListener("click", () => window.print());
 

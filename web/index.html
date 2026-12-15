@@ -32,6 +32,15 @@
           <select id="place"></select>
           <button id="draw" class="secondary" type="button" aria-pressed="false" data-t="draw">Or draw a box on the map</button>
           <p class="hint" id="box-text"></p>
+          <label for="point" data-t="point">Or type a point: latitude, longitude</label>
+          <div class="point-row">
+            <input id="point" type="text" inputmode="text" autocomplete="off" placeholder="-2.2, 113.9" aria-describedby="point-help">
+            <select id="radius" aria-label="Radius">
+              <option value="1">1 km</option><option value="5" selected>5 km</option><option value="10">10 km</option><option value="25">25 km</option>
+            </select>
+            <button id="point-go" class="secondary" type="button" data-t="pointgo">Use this point</button>
+          </div>
+          <p class="hint" id="point-help" data-t="point-help">Paste it from a map app. The place becomes a square around the point, with this radius.</p>
         </div>
       </div>
 
@@ -138,7 +147,7 @@
     <section>
       <h2 data-t="caveats">Before you use these numbers</h2>
       <ul id="caveats" class="caveats"></ul>
-      <div class="actions"><button id="download" class="secondary" type="button" data-t="download">Download report</button><button id="csv-out" class="secondary" type="button" data-t="csv">Download table (CSV)</button><button id="copy" class="secondary" type="button" data-t="link">Copy link to this place</button><button id="print" class="secondary" type="button" data-t="print">Print</button></div>
+      <div class="actions"><button id="download" class="secondary" type="button" data-t="download">Download report</button><button id="csv-out" class="secondary" type="button" data-t="csv">Download table (CSV)</button><button id="copy" class="secondary" type="button" data-t="link">Copy link to this place</button><button id="share" class="secondary" type="button" data-t="share">Copy a short summary</button><button id="print" class="secondary" type="button" data-t="print">Print</button></div>
     </section>
   </div>
 
