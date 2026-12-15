@@ -70,6 +70,9 @@ outages; read the field with that in mind.
 - An area smaller than one 375 m cell is refused. Below 20 cells the report
   says so in `caveats`: one hotspot covers two or more cells.
 - Events are groups of hotspots close in space and time, not a count of fires.
+- With `--per-feature --since 2021`, `summary.csv` gets two more columns,
+  `years_with_fire_since_2021` and `footprint_ha_since_2021` (the year is
+  inclusive), for screening against a cut-off year.
 - Against mapped burned area in Indonesia the footprint was 2 to 3 times larger
   and still missed about a quarter of what burned (`docs/validation-v0.1.md`).
   In central Brazil it was about half of it (`docs/brazil-test.md`): the ratio

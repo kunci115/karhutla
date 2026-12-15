@@ -346,3 +346,47 @@ fn a_peat_map_adds_the_peat_shares() {
     let r: serde_json::Value = serde_json::from_str(&c.read("plain", "report.json")).unwrap();
     assert!(r["peat"].is_null());
 }
+
+#[test]
+fn since_adds_the_years_with_fire_after_a_cut_off_year() {
+    let c = Case::new("since");
+    std::fs::write(
+        c.dir.join("two.geojson"),
+        format!(
+            r#"{{"type":"FeatureCollection","features":[{AREA},
+            {{"type":"Feature","properties":{{"name":"B"}},"geometry":{{"type":"Polygon","coordinates":[[[111.95,-3.55],[112.05,-3.55],[112.05,-3.45],[111.95,-3.45],[111.95,-3.55]]]}}}}]}}"#
+        ),
+    )
+    .unwrap();
+    let (code, message) = c.run(
+        &["early.csv", "late.csv"],
+        "two.geojson",
+        "out",
+        &["--per-feature", "--since", "2017"],
+    );
+    assert_eq!(code, Some(0), "{message}");
+    let csv = c.read("out", "summary.csv");
+    let rows: Vec<&str> = csv.lines().collect();
+    assert!(
+        rows[0]
+            .ends_with(",peat_footprint_share,years_with_fire_since_2017,footprint_ha_since_2017"),
+        "{}",
+        rows[0]
+    );
+    let cell = |row: &str, i: usize| row.split(',').nth(i).unwrap().to_string();
+    let n = rows[0].split(',').count();
+    // Blok A burned in 2015 and 2017: one year since 2017. Blok B only in 2016: none.
+    assert_eq!(cell(rows[1], n - 2), "1", "{}", rows[1]);
+    assert!(cell(rows[1], n - 1).parse::<f64>().unwrap() > 0.0);
+    assert_eq!(cell(rows[2], n - 2), "0", "{}", rows[2]);
+    assert_eq!(cell(rows[2], n - 1).parse::<f64>().unwrap(), 0.0);
+    // Without the flag the columns are not there.
+    let (code, _) = c.run(
+        &["early.csv", "late.csv"],
+        "two.geojson",
+        "plain",
+        &["--per-feature"],
+    );
+    assert_eq!(code, Some(0));
+    assert!(!c.read("plain", "summary.csv").contains("since"));
+}

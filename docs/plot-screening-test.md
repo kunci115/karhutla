@@ -61,7 +61,8 @@ opposite: only 11 of the 66.)
 
 ## What would make it useful
 
-Add a column "years with fire since the cut-off" to the per-feature summary and
-test it against a list of plots that someone with local knowledge says burned.
+`karhutla report --per-feature --since 2021` now adds the column "years with
+fire since the cut-off" (checked on these 100 plots: 13, the same as counted by
+hand). Still to do: test it against a list of plots that someone with local knowledge says burned.
 The conversion year is not needed by the tool; it only matters for plots
 converted inside the record.

@@ -24,6 +24,12 @@ pub struct Args {
     /// once for the whole run.
     #[arg(long)]
     per_feature: bool,
+    /// With `--per-feature`: add the years with a hotspot from this year on
+    /// (inclusive) and the hectares under hotspots in those years to
+    /// `summary.csv`, for example 2021 for a screening against the cut-off year
+    /// of a supply-chain rule.
+    #[arg(long)]
+    since: Option<i32>,
     /// Return periods in years.
     #[arg(long, value_delimiter = ',', default_values_t = [2.0, 5.0, 10.0, 20.0, 50.0])]
     periods: Vec<f64>,
@@ -113,8 +119,12 @@ pub fn run(args: &Args) -> Result<(), CliError> {
     if args.per_feature {
         let mut lines = String::new();
         let mut summary = String::from(
-            "feature,name,area_ha,seasons,years_with_fire,mean_annual_footprint_ha,worst_year,worst_year_footprint_ha,error,peat_area_share,peat_footprint_share\n",
+            "feature,name,area_ha,seasons,years_with_fire,mean_annual_footprint_ha,worst_year,worst_year_footprint_ha,error,peat_area_share,peat_footprint_share",
         );
+        if let Some(y) = args.since {
+            summary += &format!(",years_with_fire_since_{y},footprint_ha_since_{y}");
+        }
+        summary.push('\n');
         let mut failed = 0;
         for (i, area) in areas.iter().enumerate() {
             let name = area.name.as_deref().unwrap_or_default();
@@ -127,7 +137,7 @@ pub fn run(args: &Args) -> Result<(), CliError> {
                     );
                     let _ = writeln!(
                         summary,
-                        "{i},{},{},{},{},{},{},{},,{},{}",
+                        "{i},{},{},{},{},{},{},{},,{},{}{}",
                         csv(name),
                         r.area.area_ha,
                         r.record.seasons,
@@ -140,6 +150,18 @@ pub fn run(args: &Args) -> Result<(), CliError> {
                         r.summary.worst_year_footprint_ha,
                         share(r.peat.and_then(|p| p.area_share)),
                         share(r.peat.and_then(|p| p.footprint_share)),
+                        args.since.map_or(String::new(), |since| {
+                            let from: Vec<_> = r
+                                .years
+                                .iter()
+                                .filter(|y| y.year >= since && y.footprint_ha > 0.0)
+                                .collect();
+                            format!(
+                                ",{},{}",
+                                from.len(),
+                                from.iter().map(|y| y.footprint_ha).sum::<f64>()
+                            )
+                        }),
                     );
                 }
                 Err(e) => {
@@ -149,7 +171,13 @@ pub fn run(args: &Args) -> Result<(), CliError> {
                         "{}",
                         json!({ "feature": i, "name": area.name, "report": null, "error": e })
                     );
-                    let _ = writeln!(summary, "{i},{},,,,,,,{},,", csv(name), csv(&e));
+                    let _ = writeln!(
+                        summary,
+                        "{i},{},,,,,,,{},,{}",
+                        csv(name),
+                        csv(&e),
+                        if args.since.is_some() { ",," } else { "" }
+                    );
                 }
             }
         }
