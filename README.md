@@ -346,7 +346,7 @@ sample) and the parametric test shows large basis risk, so karhutla is for
 
 | Idea | Buyer | Smallest test | Why it could fail |
 |---|---|---|---|
-| Plot screening for the EU deforestation rules (palm, pulp, rubber, cocoa) | Importers, auditors, certifiers | Run 50 public plot polygons and send the reports to one supply-chain body | Hotspots are not deforestation evidence |
+| Plot screening for the EU deforestation rules (palm, pulp, rubber, cocoa) | Importers, auditors, certifiers | Run 50 public plot polygons and send the reports to one supply-chain body (first run on 100 public plantation patches: [docs/plot-screening-test.md](docs/plot-screening-test.md)) | Hotspots are not deforestation evidence |
 | Fire-loss evidence for carbon-credit buffer pools and REDD+ | Registries, verifiers | Run 20 public project boundaries and compare with their stated risk | Registries are slow and use their own methods |
 | Indemnity cover for plantations | Small insurers, MGAs | Run the loss demo on an anonymised exposure file | Needs real vulnerability data, not invented values |
 | Haze early warning for districts | Disaster agencies | A weekly digest for one agency for four weeks | The hazard skill is low and liability is real |
