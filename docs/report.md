@@ -41,6 +41,7 @@ removed or changes meaning; new fields may be added without a change.
 | `years[].days_without_data` | days of that year on which the input files have no row anywhere, or null when not known |
 | `data_gaps[]` | those days as runs: `first`, `last` (`YYYY-MM-DD`), `days`; null when not known |
 | `satellite` | `S-NPP`, `NOAA-20` or `NOAA-21` when the caller names it, else null |
+| `peat` | with `--peat`: `area_share` (cells of the area that are peat), `footprint_share` (cell-years under hotspots that were on peat) and `coverage` (cells the map covers); null without a map |
 | `months` | detections in the area by month, January first |
 | `summary` | years with fire, mean annual footprint, worst year |
 | `return_periods[]` | footprint in a year and largest event reached once in `period` years |

@@ -8,8 +8,8 @@ mod report;
 
 pub use area::Area;
 pub use report::{
-    area_report, burn_years, data_gaps, return_value, AreaInfo, AreaReport, CellYears, DataGap,
-    EventRow, Record, ReturnPeriod, Summary, YearRow, SCHEMA,
+    area_report, burn_years, data_gaps, peat_info, return_value, AreaInfo, AreaReport, CellYears,
+    DataGap, EventRow, PeatInfo, Record, ReturnPeriod, Summary, YearRow, SCHEMA,
 };
 
 #[derive(Debug, thiserror::Error)]

@@ -345,3 +345,56 @@ fn features_can_be_read_one_by_one() {
     // A bare geometry is one area.
     assert_eq!(Area::features(SQUARE).unwrap().len(), 1);
 }
+
+/// Peat west of longitude 110.05, other land east of it.
+struct Split;
+impl karhutla_core::CellSampler for Split {
+    fn sample(&self, _lat: f64, lon: f64) -> Option<u8> {
+        Some(u8::from(lon < 110.05))
+    }
+}
+struct Nothing;
+impl karhutla_core::CellSampler for Nothing {
+    fn sample(&self, _lat: f64, _lon: f64) -> Option<u8> {
+        None
+    }
+}
+
+#[test]
+fn peat_share_of_the_area_and_of_the_footprint() {
+    let area = Area::from_geojson(SQUARE).unwrap();
+    let catalog = track(
+        &[
+            detection(-2.05, 110.02, "2015-09-01"),
+            detection(-2.05, 110.08, "2017-09-01"),
+            detection(-2.05, 110.081, "2017-09-02"),
+        ],
+        &linker(),
+    );
+    let info = karhutla_report::peat_info(&area, &catalog, 2014..=2018, &Split).unwrap();
+    assert!((info.area_share.unwrap() - 0.5).abs() < 0.03, "{info:?}");
+    // One footprint on peat in 2015 and one off peat in 2017: cell-years on
+    // peat are fewer than half, because the 2017 event is the larger one.
+    let f = info.footprint_share.unwrap();
+    assert!(f > 0.0 && f < 0.5, "{f}");
+    assert_eq!(info.coverage, 1.0);
+
+    let none = karhutla_report::peat_info(&area, &catalog, 2014..=2018, &Nothing).unwrap();
+    assert_eq!(none.coverage, 0.0);
+    assert!(none.area_share.is_none() && none.footprint_share.is_none());
+
+    // No fire in the area: no footprint share, but the area share is known.
+    let quiet = track(&[detection(-9.0, 100.0, "2015-09-01")], &linker());
+    let info = karhutla_report::peat_info(&area, &quiet, 2014..=2018, &Split).unwrap();
+    assert!(info.footprint_share.is_none());
+    assert!(info.area_share.is_some());
+
+    let mut report = area_report(&area, &catalog, 2014..=2018, &[2.0]).unwrap();
+    let low = karhutla_report::PeatInfo {
+        area_share: Some(0.1),
+        footprint_share: None,
+        coverage: 0.5,
+    };
+    report.set_peat(low);
+    assert!(report.caveats.iter().any(|c| c.contains("peat map")));
+}

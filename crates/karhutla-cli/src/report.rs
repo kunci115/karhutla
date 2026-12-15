@@ -1,8 +1,10 @@
 //! `karhutla report`: the fire history of one area, or of every feature of a
 //! collection.
 use crate::common::{filters, CliError, InputArgs, LinkArgs};
+use karhutla_core::BBox;
 use karhutla_events::track;
-use karhutla_report::{area_report, burn_years, data_gaps, Area, AreaReport, DataGap};
+use karhutla_io::Raster;
+use karhutla_report::{area_report, burn_years, data_gaps, peat_info, Area, AreaReport, DataGap};
 use serde_json::json;
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -27,6 +29,11 @@ pub struct Args {
     periods: Vec<f64>,
 }
 
+/// A share for a CSV cell, empty when it is not known.
+fn share(x: Option<f64>) -> String {
+    x.map(|v| v.to_string()).unwrap_or_default()
+}
+
 /// One field of a CSV line, quoted when it has to be.
 fn csv(text: &str) -> String {
     if text.contains([',', '"', '\n', '\r']) {
@@ -38,13 +45,8 @@ fn csv(text: &str) -> String {
 
 pub fn run(args: &Args) -> Result<(), CliError> {
     args.input.init_threads()?;
-    for (flag, given) in [
-        ("--peat", &args.input.peat),
-        ("--landcover", &args.input.landcover),
-    ] {
-        if given.is_some() {
-            return Err(format!("{flag} is not used by `karhutla report`; leave it out").into());
-        }
+    if args.input.landcover.is_some() {
+        return Err("--landcover is not used by `karhutla report`; leave it out".into());
     }
     let named = |e: &dyn std::fmt::Display| format!("{}: {e}", args.area.display());
     let text = std::fs::read_to_string(&args.area).map_err(|e| named(&e))?;
@@ -63,6 +65,21 @@ pub fn run(args: &Args) -> Result<(), CliError> {
     let record = first.parts().0 as i32..=last.parts().0 as i32;
     let days = loaded.times.iter().map(|t| t.day()).collect();
     let gaps: Vec<DataGap> = data_gaps(&days, record.clone());
+    // The peat map is read once, over the box of every area.
+    let peat = match &args.input.peat {
+        Some(path) => {
+            let mut all = areas.iter().map(Area::bbox);
+            let first = all.next().ok_or("the area file has no feature")?;
+            let bbox = all.fold(first, |a, b| BBox {
+                west: a.west.min(b.west),
+                south: a.south.min(b.south),
+                east: a.east.max(b.east),
+                north: a.north.max(b.north),
+            });
+            Some(Raster::read_window(path, bbox)?)
+        }
+        None => None,
+    };
     let linker = args.link.linker();
     let catalog = track(&loaded.detections, &linker);
     let report_of = |area: &Area| -> Result<AreaReport, String> {
@@ -72,6 +89,11 @@ pub fn run(args: &Args) -> Result<(), CliError> {
             .set_data_gaps(gaps.clone())
             .map_err(|e| e.to_string())?;
         report.set_satellite(satellite.name());
+        if let Some(raster) = &peat {
+            let info =
+                peat_info(area, &catalog, record.clone(), raster).map_err(|e| e.to_string())?;
+            report.set_peat(info);
+        }
         Ok(report)
     };
 
@@ -91,7 +113,7 @@ pub fn run(args: &Args) -> Result<(), CliError> {
     if args.per_feature {
         let mut lines = String::new();
         let mut summary = String::from(
-            "feature,name,area_ha,seasons,years_with_fire,mean_annual_footprint_ha,worst_year,worst_year_footprint_ha,error\n",
+            "feature,name,area_ha,seasons,years_with_fire,mean_annual_footprint_ha,worst_year,worst_year_footprint_ha,error,peat_area_share,peat_footprint_share\n",
         );
         let mut failed = 0;
         for (i, area) in areas.iter().enumerate() {
@@ -105,7 +127,7 @@ pub fn run(args: &Args) -> Result<(), CliError> {
                     );
                     let _ = writeln!(
                         summary,
-                        "{i},{},{},{},{},{},{},{},",
+                        "{i},{},{},{},{},{},{},{},,{},{}",
                         csv(name),
                         r.area.area_ha,
                         r.record.seasons,
@@ -116,6 +138,8 @@ pub fn run(args: &Args) -> Result<(), CliError> {
                             .map(|y| y.to_string())
                             .unwrap_or_default(),
                         r.summary.worst_year_footprint_ha,
+                        share(r.peat.and_then(|p| p.area_share)),
+                        share(r.peat.and_then(|p| p.footprint_share)),
                     );
                 }
                 Err(e) => {
@@ -125,7 +149,7 @@ pub fn run(args: &Args) -> Result<(), CliError> {
                         "{}",
                         json!({ "feature": i, "name": area.name, "report": null, "error": e })
                     );
-                    let _ = writeln!(summary, "{i},{},,,,,,,{}", csv(name), csv(&e));
+                    let _ = writeln!(summary, "{i},{},,,,,,,{},,", csv(name), csv(&e));
                 }
             }
         }

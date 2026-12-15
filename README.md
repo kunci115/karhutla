@@ -297,7 +297,10 @@ memory; an event that leaves that band and comes back is split.
 - [ ] **GeoParquet or FlatGeobuf** output, since GeoJSON of that size is slow to open
 - [ ] **Pick a village or district** on the map (needs boundary data with a
   licence that allows redistribution)
-- [ ] **Burned area and peat per polygon** from MCD64A1 and a peat map
+- [x] **Peat per polygon**: `karhutla report --peat peat.tif` gives the share of
+  the area and of the hotspot footprint that is on peat (6,000 polygons in about
+  3 minutes)
+- [ ] **Burned area per polygon** from MCD64A1 (needs an Earthdata login to download)
 - [x] **An npm package build** (`scripts/build_npm.sh`); publishing it needs an npm
   account
 - [ ] **A Python wheel** over the same report (in a separate repository)

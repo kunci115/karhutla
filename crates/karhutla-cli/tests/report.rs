@@ -244,10 +244,15 @@ fn the_report_lists_days_without_data_and_cells_for_a_map() {
     assert_eq!(first.len(), 3);
     assert_eq!(first[2], "1");
 
-    // Rasters are not used by this command, so naming one is an error.
-    let (code, message) = c.run(&["early.csv"], "area.geojson", "x", &["--peat", "p.tif"]);
+    // Land cover is not used by this command, so naming one is an error.
+    let (code, message) = c.run(
+        &["early.csv"],
+        "area.geojson",
+        "x",
+        &["--landcover", "p.tif"],
+    );
     assert_eq!(code, Some(2));
-    assert!(message.contains("--peat"), "{message}");
+    assert!(message.contains("--landcover"), "{message}");
 }
 
 #[test]
@@ -284,7 +289,7 @@ fn a_report_per_feature_links_events_once() {
     assert!(lines[2]["report"].is_null());
     let csv = c.read("out", "summary.csv");
     let rows: Vec<&str> = csv.lines().collect();
-    assert_eq!(rows[0], "feature,name,area_ha,seasons,years_with_fire,mean_annual_footprint_ha,worst_year,worst_year_footprint_ha,error");
+    assert_eq!(rows[0], "feature,name,area_ha,seasons,years_with_fire,mean_annual_footprint_ha,worst_year,worst_year_footprint_ha,error,peat_area_share,peat_footprint_share");
     assert!(rows[1].starts_with("0,Blok A,"));
     assert!(rows[2].starts_with("1,\"Blok, \"\"B\"\"\","), "{}", rows[2]);
     assert!(rows[3].starts_with("2,,") && rows[3].contains("smaller"));
@@ -296,4 +301,48 @@ fn a_report_per_feature_links_events_once() {
     );
     let one: serde_json::Value = serde_json::from_str(&c.read("one", "report.json")).unwrap();
     assert_eq!(one["summary"]["years_with_fire"], 3);
+}
+
+#[test]
+fn a_peat_map_adds_the_peat_shares() {
+    use tiff::encoder::{colortype, TiffEncoder};
+    use tiff::tags::Tag;
+    let c = Case::new("peat");
+    // One pixel of 10 degrees from (110, 0): peat over the whole area.
+    let tif = c.dir.join("peat.tif");
+    let mut enc = TiffEncoder::new(std::fs::File::create(&tif).unwrap()).unwrap();
+    let mut img = enc.new_image::<colortype::Gray8>(1, 1).unwrap();
+    let tags = img.encoder();
+    tags.write_tag(Tag::ModelPixelScaleTag, &[10.0f64, 10.0, 0.0][..])
+        .unwrap();
+    tags.write_tag(
+        Tag::ModelTiepointTag,
+        &[0.0f64, 0.0, 0.0, 110.0, 0.0, 0.0][..],
+    )
+    .unwrap();
+    tags.write_tag(
+        Tag::GeoKeyDirectoryTag,
+        &[1u16, 1, 0, 1, 2048, 0, 1, 4326][..],
+    )
+    .unwrap();
+    img.write_data(&[1u8]).unwrap();
+    let (code, message) = c.run(
+        &["early.csv", "late.csv"],
+        "area.geojson",
+        "out",
+        &["--peat", tif.to_str().unwrap()],
+    );
+    assert_eq!(code, Some(0), "{message}");
+    let r: serde_json::Value = serde_json::from_str(&c.read("out", "report.json")).unwrap();
+    assert_eq!(r["peat"]["area_share"], 1.0);
+    assert_eq!(r["peat"]["footprint_share"], 1.0);
+    assert_eq!(r["peat"]["coverage"], 1.0);
+    assert!(r["run"]["inputs"].to_string().contains("peat.tif"));
+    assert!(c.read("out", "report.md").contains("peat"));
+
+    // Without a map the field is null, not zero.
+    let (code, _) = c.run(&["early.csv"], "area.geojson", "plain", &[]);
+    assert_eq!(code, Some(0));
+    let r: serde_json::Value = serde_json::from_str(&c.read("plain", "report.json")).unwrap();
+    assert!(r["peat"].is_null());
 }

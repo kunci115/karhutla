@@ -161,6 +161,8 @@ pub struct AreaReport {
     pub data_gaps: Option<Vec<DataGap>>,
     /// The satellite the hotspots come from, when the caller says so.
     pub satellite: Option<String>,
+    /// How much of the area, and of what burned, is peat, when a peat map is given.
+    pub peat: Option<PeatInfo>,
     pub caveats: Vec<String>,
 }
 
@@ -366,6 +368,7 @@ pub fn area_report(
         largest_events: rows,
         data_gaps: None,
         satellite: None,
+        peat: None,
         caveats,
     })
 }
@@ -389,8 +392,20 @@ pub fn burn_years(
     record: RangeInclusive<i32>,
 ) -> Result<Vec<CellYears>, ReportError> {
     let cells = area.cells()?;
+    let area_box = area.bbox();
     let mut seen: BTreeSet<(Cell, i32)> = BTreeSet::new();
     for e in &catalog.events {
+        // Most events are far from the area: skip them before any cell test.
+        // The box holds the detection centres only; a footprint reaches about
+        // a kilometre beyond them, so the test is padded by 0.02 degrees.
+        const PAD: f64 = 0.02;
+        if e.bbox.east + PAD < area_box.west
+            || e.bbox.west - PAD > area_box.east
+            || e.bbox.north + PAD < area_box.south
+            || e.bbox.south - PAD > area_box.north
+        {
+            continue;
+        }
         let year = e.first.parts().0 as i32;
         if record.contains(&year) {
             seen.extend(
@@ -414,7 +429,64 @@ pub fn burn_years(
         .collect())
 }
 
+/// Peat in the area, from a map where 1 marks peat.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct PeatInfo {
+    /// Share of the area's cells that are peat, among the cells the map covers.
+    pub area_share: Option<f64>,
+    /// Share of the cell-years under hotspots (all years of the record) that
+    /// were on peat, among the cells the map covers. Null when no cell had a
+    /// hotspot footprint.
+    pub footprint_share: Option<f64>,
+    /// Share of the area's cells that the peat map covers.
+    pub coverage: f64,
+}
+
+/// Looks up the peat map at the centre of every cell of `area`, and of every
+/// cell that a footprint covered in a year of the record.
+pub fn peat_info(
+    area: &Area,
+    catalog: &Catalog,
+    record: RangeInclusive<i32>,
+    peat: &dyn karhutla_core::CellSampler,
+) -> Result<PeatInfo, ReportError> {
+    let cells = area.cells()?;
+    let (mut known, mut on_peat) = (0usize, 0usize);
+    for &c in &cells {
+        let (lat, lon) = karhutla_core::geo::cell_center(c);
+        if let Some(v) = peat.sample(lat, lon) {
+            known += 1;
+            on_peat += usize::from(v == 1);
+        }
+    }
+    let share = |a: usize, b: usize| (b > 0).then(|| a as f64 / b as f64);
+    let (mut years_known, mut years_peat) = (0u64, 0u64);
+    for c in burn_years(area, catalog, record)? {
+        if let Some(v) = peat.sample(c.lat, c.lon) {
+            years_known += u64::from(c.years);
+            years_peat += u64::from(c.years) * u64::from(v == 1);
+        }
+    }
+    Ok(PeatInfo {
+        area_share: share(on_peat, known),
+        footprint_share: (years_known > 0).then(|| years_peat as f64 / years_known as f64),
+        coverage: known as f64 / cells.len().max(1) as f64,
+    })
+}
+
 impl AreaReport {
+    /// Adds the peat shares. When the map covers less than 90 % of the area, a
+    /// caveat says the shares rest on part of it.
+    pub fn set_peat(&mut self, info: PeatInfo) {
+        if info.coverage < 0.9 {
+            self.caveats.push(format!(
+                "The peat map covers {:.0} % of this area, so the peat shares rest on that part only.",
+                100.0 * info.coverage
+            ));
+        }
+        self.peat = Some(info);
+    }
+
     /// Records the days without any row in the input (from [`data_gaps`]):
     /// fills `days_without_data` of every year and adds a caveat when there
     /// are such days.
@@ -474,6 +546,17 @@ impl AreaReport {
             "# Fire history: {}\n\n",
             self.area.name.as_deref().unwrap_or("area")
         );
+        if let Some(p) = &self.peat {
+            let pct = |x: Option<f64>| {
+                x.map_or("not known".to_string(), |v| format!("{:.0} %", 100.0 * v))
+            };
+            let _ = writeln!(
+                s,
+                "Peat: {} of the area; {} of the cell-years under hotspots.\n",
+                pct(p.area_share),
+                pct(p.footprint_share)
+            );
+        }
         let _ = writeln!(
             s,
             "Area: {:.0} ha ({} cells of 375 m). Record: {} to {} ({} seasons).\n",
