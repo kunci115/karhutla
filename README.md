@@ -6,7 +6,7 @@
   <a href="https://github.com/kunci115/karhutla/actions/workflows/ci.yml"><img src="https://github.com/kunci115/karhutla/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <img src="https://img.shields.io/badge/rust-stable-orange" alt="Rust stable">
   <img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue" alt="MIT or Apache-2.0">
-  <img src="https://img.shields.io/badge/status-v0.3-yellow" alt="v0.3">
+  <img src="https://img.shields.io/badge/status-v0.4-yellow" alt="v0.4">
 </p>
 
 *Karhutla* (**ke**ba**kar**an **hut**an dan **la**han) is the Indonesian term for
@@ -23,6 +23,8 @@ flowchart LR
     R["burned-area map,<br/>reference events"] --> E
     B --> H["hazard:<br/>weekly probability"]
     B --> S["spread:<br/>next-day hotspots"]
+    D --> L["loss:<br/>ELT, YLT, OEP/AEP"]
+    X["exposure,<br/>damage curves"] --> L
 ```
 
 ## Features
@@ -34,6 +36,9 @@ flowchart LR
   climatology, with optional rain and weather inputs.
 - **Next-day spread:** the probability that a 1 km cell near a
   fire has a hotspot the next day, learned from past seasons with peat and wind.
+- **Loss curves:** an event loss table, a year loss table, OEP/AEP curves and the
+  average annual loss from fire events, asset values and damage curves, with
+  periods beyond the record flagged.
 - **Deterministic:** the same input and configuration give the same bytes at any
   thread count and row order.
 - **Pure Rust** library and CLI, with no system GIS libraries to install.
@@ -75,6 +80,15 @@ karhutla spread backtest --input 2012.csv --input 2013.csv ... --wind wind/ \
   --out out/ [--peat peat.tif] [--bbox west,south,east,north]
 karhutla spread predict --input ... --wind wind/ --report out/report.json \
   --date 2025-09-15 --out forecast/
+
+# Loss curves: exposure.csv (lat,lon,class,value) and
+# vulnerability.csv (class,intensity,mean_ratio,cv)
+karhutla loss run --input 2012.csv --input 2013.csv ... \
+  --exposure exposure.csv --vulnerability vulnerability.csv --out out/ \
+  [--model resample|parametric] [--years 100000] [--damage-correlation 1]
+# An example exposure with invented values, only where events burned
+karhutla loss demo-exposure --input ... --peat peat.tif \
+  --value-peat 100 --value-other 10 --out out/
 ```
 
 `hazard predict` needs the same kinds of input as the backtest it takes its settings
@@ -139,6 +153,15 @@ model says nothing about the rest, and its top 5% holds only about 3% of all new
 hotspots. Details are in
 [docs/validation-v0.3.md](docs/validation-v0.3.md).
 
+### Loss curves
+
+A run on all 2012–2025 events with **invented** asset values (not real losses)
+takes about 5 seconds and 1.2 GB. The two models agree on the average annual
+loss (32.4 and 32.0 million units) and differ in the tail: 14 seasons give only
+14 distinct years, so periods longer than the record are flagged and only the
+fitted model can pass it, with wide intervals. Details are in
+[docs/validation-v0.4.md](docs/validation-v0.4.md).
+
 ## Limits
 
 - **Event grouping depends on what you compare it with.** Against tighter
@@ -152,6 +175,9 @@ hotspots. Details are in
 - MODIS hotspot files are not supported yet.
 - The fire probability is the chance of a **hotspot** in a cell during a week,
   not of damage or burned area. It is a research backtest, not a warning system.
+- Loss curves need exposure and damage curves you provide. The demo values are
+  invented, fire intensity is binary (inside a hotspot footprint or not), and
+  the footprint is not burned area.
 - Spread is statistical, not a physical fire front, and it does not predict new
   ignitions away from existing fires.
 
@@ -160,7 +186,7 @@ hotspots. Details are in
 - [x] **Events:** fire-event tracking from satellite hotspots (v0.1)
 - [x] **Hazard:** empirical probability of fire (v0.2)
 - [x] **Spread:** next-day hotspot spread learned from data (v0.3)
-- [ ] **Loss:** loss engine for catastrophe risk
+- [x] **Loss:** loss engine for catastrophe risk (v0.4)
 
 ## Crates
 
@@ -172,6 +198,7 @@ hotspots. Details are in
 | `karhutla-validate` | validation and calibration metrics |
 | `karhutla-hazard` | weekly fire probability and its backtest |
 | `karhutla-spread` | next-day hotspot spread and its backtest |
+| `karhutla-loss` | event and year loss tables, exceedance curves |
 | `karhutla-cli` | the `karhutla` command |
 
 ## License
