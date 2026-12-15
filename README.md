@@ -119,7 +119,9 @@ karhutla loss run --input 2012.csv --input 2013.csv ... \
 karhutla report --input firms/ --area area.geojson --out out/
 karhutla report --input firms/ --area concessions.geojson --per-feature --out out/
 karhutla report --input firms/ --area plots.geojson --per-feature --since 2021 --out out/   # years with fire since 2021
-# Add --peat peat.tif to either: the share of the area and of the footprint on peat
+# Add --peat peat.tif to either: the share of the area and of the footprint on peat.
+# Add --burned 2019=burned_2019.tif (once per year, or per month of a year) for
+# burned hectares from a map where 1 is burned, next to the footprint.
 # An example exposure with invented values, only where events burned
 karhutla loss demo-exposure --input ... --peat peat.tif \
   --value-peat 100 --value-other 10 --out out/
@@ -330,7 +332,10 @@ memory; an event that leaves that band and comes back is split.
   against INPE burned area at 1 km; [docs/brazil-test.md](docs/brazil-test.md)).
   The footprint was about half of the burned area, not 2 to 3 times: the
   Indonesian ratio does not travel. Africa and Canada are still open
-- [ ] **Burned area per polygon** from MCD64A1 (needs an Earthdata login to download)
+- [x] **Burned area per polygon**: `karhutla report --burned YEAR=map.tif` adds
+  burned hectares and the footprint to burned ratio from any burned-area GeoTIFF
+  (checked on 6,000 Brazil blocks against INPE; 61 seconds for two years). MCD64A1
+  itself needs an Earthdata login and a conversion to GeoTIFF
 - [x] **An npm package build** (`scripts/build_npm.sh`); publishing it needs an npm
   account
 - [ ] **A Python wheel** over the same report (in a separate repository)

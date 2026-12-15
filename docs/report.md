@@ -70,6 +70,15 @@ outages; read the field with that in mind.
 - An area smaller than one 375 m cell is refused. Below 20 cells the report
   says so in `caveats`: one hotspot covers two or more cells.
 - Events are groups of hotspots close in space and time, not a count of fires.
+- With `--burned YEAR=PATH` (repeat the flag), the report gets `burned_ha` for
+  each year that had a map and a `burned` block (`years_with_map`,
+  `footprint_to_burned`: footprint divided by burned area over those years).
+  A map is a GeoTIFF in degrees where 1 marks burned; several maps of one year
+  (the 12 months of INPE) are united, each pixel once. A pixel counts when its
+  centre is inside the polygon (a centre exactly on the border may go either
+  way) and its area is taken at its latitude. With `--per-feature`, `summary.csv`
+  gets `burned_ha_total` and `footprint_to_burned`. Years without a map have no
+  `burned_ha`, not zero.
 - With `--per-feature --since 2021`, `summary.csv` gets two more columns,
   `years_with_fire_since_2021` and `footprint_ha_since_2021` (the year is
   inclusive), for screening against a cut-off year.

@@ -24,6 +24,12 @@ pub struct Args {
     /// once for the whole run.
     #[arg(long)]
     per_feature: bool,
+    /// A burned-area map of one year, as `YEAR=PATH`: a GeoTIFF where 1 marks
+    /// burned. Repeat the flag for more years; several maps of one year (the
+    /// months of INPE, say) are united. The report gets `burned_ha` for those
+    /// years and the ratio of the hotspot footprint to it.
+    #[arg(long, value_name = "YEAR=PATH", value_parser = parse_burned)]
+    burned: Vec<(i32, PathBuf)>,
     /// With `--per-feature`: add the years with a hotspot from this year on
     /// (inclusive) and the hectares under hotspots in those years to
     /// `summary.csv`, for example 2021 for a screening against the cut-off year
@@ -33,6 +39,12 @@ pub struct Args {
     /// Return periods in years.
     #[arg(long, value_delimiter = ',', default_values_t = [2.0, 5.0, 10.0, 20.0, 50.0])]
     periods: Vec<f64>,
+}
+
+fn parse_burned(text: &str) -> Result<(i32, PathBuf), String> {
+    let bad = || format!("`{text}` is not YEAR=PATH, for example 2019=burned_2019.tif");
+    let (year, path) = text.split_once('=').ok_or_else(bad)?;
+    Ok((year.trim().parse().map_err(|_| bad())?, PathBuf::from(path)))
 }
 
 /// A share for a CSV cell, empty when it is not known.
@@ -71,20 +83,50 @@ pub fn run(args: &Args) -> Result<(), CliError> {
     let record = first.parts().0 as i32..=last.parts().0 as i32;
     let days = loaded.times.iter().map(|t| t.day()).collect();
     let gaps: Vec<DataGap> = data_gaps(&days, record.clone());
-    // The peat map is read once, over the box of every area.
+    // The maps are read once, over the box of every area.
+    let union_box = || -> Result<BBox, CliError> {
+        let mut all = areas.iter().map(Area::bbox);
+        let first = all.next().ok_or("the area file has no feature")?;
+        Ok(all.fold(first, |a, b| BBox {
+            west: a.west.min(b.west),
+            south: a.south.min(b.south),
+            east: a.east.max(b.east),
+            north: a.north.max(b.north),
+        }))
+    };
     let peat = match &args.input.peat {
-        Some(path) => {
-            let mut all = areas.iter().map(Area::bbox);
-            let first = all.next().ok_or("the area file has no feature")?;
-            let bbox = all.fold(first, |a, b| BBox {
-                west: a.west.min(b.west),
-                south: a.south.min(b.south),
-                east: a.east.max(b.east),
-                north: a.north.max(b.north),
-            });
-            Some(Raster::read_window(path, bbox)?)
-        }
+        Some(path) => Some(Raster::read_window(path, union_box()?)?),
         None => None,
+    };
+    let mut burned_maps: std::collections::BTreeMap<i32, Vec<Raster>> = Default::default();
+    let mut burned_inputs = Vec::new();
+    if !args.burned.is_empty() {
+        let bbox = union_box()?;
+        for (year, path) in &args.burned {
+            burned_maps
+                .entry(*year)
+                .or_default()
+                .push(Raster::read_window(path, bbox)?);
+            burned_inputs.push(crate::common::hash(path)?);
+        }
+    }
+    // Hectares burned in `area` in one year: the pixels of the year's maps
+    // whose centre is inside it, each counted once.
+    let burned_ha = |area: &Area, maps: &[Raster]| -> f64 {
+        let bbox = area.bbox();
+        let mut seen = std::collections::HashSet::new();
+        let mut ha = 0.0;
+        for map in maps {
+            map.for_each_in(bbox, &mut |lat, lon, v| {
+                if v == 1 && area.contains(lat, lon) {
+                    let key = ((lat * 1e6).round() as i64, (lon * 1e6).round() as i64);
+                    if seen.insert(key) {
+                        ha += map.pixel_ha(lat);
+                    }
+                }
+            });
+        }
+        ha
     };
     let linker = args.link.linker();
     let catalog = track(&loaded.detections, &linker);
@@ -100,10 +142,18 @@ pub fn run(args: &Args) -> Result<(), CliError> {
                 peat_info(area, &catalog, record.clone(), raster).map_err(|e| e.to_string())?;
             report.set_peat(info);
         }
+        if !burned_maps.is_empty() {
+            let by_year: Vec<(i32, f64)> = burned_maps
+                .iter()
+                .map(|(year, maps)| (*year, burned_ha(area, maps)))
+                .collect();
+            report.set_burned(&by_year);
+        }
         Ok(report)
     };
 
     let mut inputs = loaded.inputs;
+    inputs.extend(burned_inputs);
     inputs.push(crate::common::hash(&args.area)?);
     inputs.sort_by(|a, b| (&a.sha256, &a.file_name).cmp(&(&b.sha256, &b.file_name)));
     let run = json!({
@@ -124,6 +174,9 @@ pub fn run(args: &Args) -> Result<(), CliError> {
         if let Some(y) = args.since {
             summary += &format!(",years_with_fire_since_{y},footprint_ha_since_{y}");
         }
+        if !args.burned.is_empty() {
+            summary += ",burned_ha_total,footprint_to_burned";
+        }
         summary.push('\n');
         let mut failed = 0;
         for (i, area) in areas.iter().enumerate() {
@@ -137,7 +190,7 @@ pub fn run(args: &Args) -> Result<(), CliError> {
                     );
                     let _ = writeln!(
                         summary,
-                        "{i},{},{},{},{},{},{},{},,{},{}{}",
+                        "{i},{},{},{},{},{},{},{},,{},{}{}{}",
                         csv(name),
                         r.area.area_ha,
                         r.record.seasons,
@@ -162,6 +215,15 @@ pub fn run(args: &Args) -> Result<(), CliError> {
                                 from.iter().map(|y| y.footprint_ha).sum::<f64>()
                             )
                         }),
+                        if args.burned.is_empty() {
+                            String::new()
+                        } else {
+                            format!(
+                                ",{},{}",
+                                r.years.iter().filter_map(|y| y.burned_ha).sum::<f64>(),
+                                share(r.burned.as_ref().and_then(|b| b.footprint_to_burned))
+                            )
+                        },
                     );
                 }
                 Err(e) => {
@@ -173,10 +235,11 @@ pub fn run(args: &Args) -> Result<(), CliError> {
                     );
                     let _ = writeln!(
                         summary,
-                        "{i},{},,,,,,,{},,{}",
+                        "{i},{},,,,,,,{},,{}{}",
                         csv(name),
                         csv(&e),
-                        if args.since.is_some() { ",," } else { "" }
+                        if args.since.is_some() { ",," } else { "" },
+                        if args.burned.is_empty() { "" } else { ",," }
                     );
                 }
             }

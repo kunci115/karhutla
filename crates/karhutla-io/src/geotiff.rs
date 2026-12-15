@@ -255,6 +255,44 @@ impl Raster {
     }
 }
 
+impl Raster {
+    /// Calls `f(lat, lon, value)` for each pixel whose centre is in `bbox` and
+    /// in the window, skipping pixels with the no-data value.
+    pub fn for_each_in(&self, bbox: BBox, f: &mut dyn FnMut(f64, f64, u8)) {
+        let w = &self.0;
+        let first = |v: f64, r: &Range<u32>| (v.floor().max(f64::from(r.start))) as u32;
+        let last = |v: f64, r: &Range<u32>| (v.floor().min(f64::from(r.end) - 1.0)).max(-1.0);
+        let c0 = first((bbox.west - w.origin.0) / w.scale.0, &w.cols);
+        let c1 = last((bbox.east - w.origin.0) / w.scale.0, &w.cols);
+        let r0 = first((w.origin.1 - bbox.north) / w.scale.1, &w.rows);
+        let r1 = last((w.origin.1 - bbox.south) / w.scale.1, &w.rows);
+        if c1 < 0.0 || r1 < 0.0 {
+            return;
+        }
+        for row in r0..=(r1 as u32) {
+            let lat = w.origin.1 - (f64::from(row) + 0.5) * w.scale.1;
+            for col in c0..=(c1 as u32) {
+                let at =
+                    (row - w.rows.start) as usize * w.cols.len() + (col - w.cols.start) as usize;
+                let v = w.data[at];
+                if w.nodata == Some(f64::from(v)) {
+                    continue;
+                }
+                f(lat, w.origin.0 + (f64::from(col) + 0.5) * w.scale.0, v);
+            }
+        }
+    }
+
+    /// Area in hectares of one pixel whose centre is at latitude `lat`, for a
+    /// raster in degrees.
+    pub fn pixel_ha(&self, lat: f64) -> f64 {
+        let metres_per_degree = karhutla_core::geo::EARTH_RADIUS_M * std::f64::consts::PI / 180.0;
+        let dy = self.0.scale.1 * metres_per_degree;
+        let dx = self.0.scale.0 * metres_per_degree * libm::cos(lat.to_radians());
+        dx * dy / 10_000.0
+    }
+}
+
 impl CellSampler for Raster {
     fn sample(&self, lat: f64, lon: f64) -> Option<u8> {
         self.0

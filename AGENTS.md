@@ -11,7 +11,7 @@ NASA FIRMS VIIRS 375 m hotspot CSV files. License MIT.
 | Weekly probability of a hotspot per 0.1° cell | `karhutla hazard`, crate `karhutla-hazard` |
 | Next-day hotspot spread | `karhutla spread`, crate `karhutla-spread` |
 | Loss curves (ELT, YLT, OEP/AEP, AAL) | `karhutla loss run`, crate `karhutla-loss` |
-| Fire history of one polygon, as JSON for an interface | `karhutla report --area` (add `--peat peat.tif` for the peat shares), crate `karhutla-report` |
+| Fire history of one polygon, as JSON for an interface | `karhutla report --area` (add `--peat peat.tif` for the peat shares, `--burned 2019=burned.tif` for burned hectares next to the footprint), crate `karhutla-report` |
 | The same for every polygon of a collection (portfolio screening) | `karhutla report --area fc.geojson --per-feature` |
 | The same for an AI agent over MCP | `karhutla mcp --input firms/` (tools `data_info`, `area_report`; `docs/mcp.md`) |
 | The same in a browser or Node, nothing uploaded | crate `karhutla-wasm` (`AreaReportBuilder`: `addCsv`, `finish`, `cells` for a map), demo in `web/` |

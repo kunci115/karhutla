@@ -46,6 +46,10 @@ pub struct YearRow {
     /// Days of this year on which the input had no row anywhere. `None` when
     /// that is not known (see [`AreaReport::set_data_gaps`]).
     pub days_without_data: Option<u32>,
+    /// Burned area in hectares from a burned-area map, when one was given for
+    /// this year.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub burned_ha: Option<f64>,
 }
 
 /// A run of days on which the input files had no row at all.
@@ -163,6 +167,8 @@ pub struct AreaReport {
     pub satellite: Option<String>,
     /// How much of the area, and of what burned, is peat, when a peat map is given.
     pub peat: Option<PeatInfo>,
+    /// Burned area from the maps the caller gave, when there are any.
+    pub burned: Option<BurnedInfo>,
     pub caveats: Vec<String>,
 }
 
@@ -299,6 +305,7 @@ pub fn area_report(
                 },
                 largest_event_ha: y.largest as f64 * CELL_HA,
                 days_without_data: None,
+                burned_ha: None,
             }
         })
         .collect();
@@ -369,6 +376,7 @@ pub fn area_report(
         data_gaps: None,
         satellite: None,
         peat: None,
+        burned: None,
         caveats,
     })
 }
@@ -429,6 +437,16 @@ pub fn burn_years(
         .collect())
 }
 
+/// What the burned-area maps say, next to the hotspot footprint.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct BurnedInfo {
+    /// The years that had a map. The other years have no `burned_ha`.
+    pub years_with_map: Vec<i32>,
+    /// Hotspot footprint divided by burned area, summed over the years with a
+    /// map. Null when nothing burned in them.
+    pub footprint_to_burned: Option<f64>,
+}
+
 /// Peat in the area, from a map where 1 marks peat.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct PeatInfo {
@@ -475,6 +493,35 @@ pub fn peat_info(
 }
 
 impl AreaReport {
+    /// Adds the burned hectares of the years that had a map (`(year, ha)`), and
+    /// the ratio of the footprint to them.
+    pub fn set_burned(&mut self, burned: &[(i32, f64)]) {
+        let (mut footprint, mut total) = (0.0, 0.0);
+        for &(year, ha) in burned {
+            if let Some(row) = self.years.iter_mut().find(|r| r.year == year) {
+                row.burned_ha = Some(ha);
+                footprint += row.footprint_ha;
+                total += ha;
+            }
+        }
+        let years_with_map: Vec<i32> = self
+            .years
+            .iter()
+            .filter(|r| r.burned_ha.is_some())
+            .map(|r| r.year)
+            .collect();
+        if years_with_map.is_empty() {
+            return;
+        }
+        self.caveats.push(
+            "Burned area comes from the map you gave, which has its own errors and its own pixel size; it is shown only for the years that had a map.".to_string(),
+        );
+        self.burned = Some(BurnedInfo {
+            years_with_map,
+            footprint_to_burned: (total > 0.0).then(|| footprint / total),
+        });
+    }
+
     /// Adds the peat shares. When the map covers less than 90 % of the area, a
     /// caveat says the shares rest on part of it.
     pub fn set_peat(&mut self, info: PeatInfo) {
@@ -555,6 +602,16 @@ impl AreaReport {
                 "Peat: {} of the area; {} of the cell-years under hotspots.\n",
                 pct(p.area_share),
                 pct(p.footprint_share)
+            );
+        }
+        if let Some(b) = &self.burned {
+            let ratio = b
+                .footprint_to_burned
+                .map_or("not known".to_string(), |v| format!("{v:.2}"));
+            let _ = writeln!(
+                s,
+                "Burned area (from your map) for {} years; hotspot footprint divided by burned area: {ratio}.\n",
+                b.years_with_map.len()
             );
         }
         let _ = writeln!(

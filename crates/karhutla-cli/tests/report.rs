@@ -390,3 +390,95 @@ fn since_adds_the_years_with_fire_after_a_cut_off_year() {
     assert_eq!(code, Some(0));
     assert!(!c.read("plain", "summary.csv").contains("since"));
 }
+
+/// A 20 by 20 GeoTIFF of 0.01 degree pixels with its top-left corner at
+/// 110.0 E, 1.9 S: `rows_on` rows from `first_row` are 1, the rest 0.
+fn burned_tif(path: &std::path::Path, first_row: usize, rows_on: usize) {
+    use tiff::encoder::{colortype, TiffEncoder};
+    use tiff::tags::Tag;
+    let mut enc = TiffEncoder::new(std::fs::File::create(path).unwrap()).unwrap();
+    let mut img = enc.new_image::<colortype::Gray8>(20, 20).unwrap();
+    let tags = img.encoder();
+    tags.write_tag(Tag::ModelPixelScaleTag, &[0.01f64, 0.01, 0.0][..])
+        .unwrap();
+    tags.write_tag(
+        Tag::ModelTiepointTag,
+        &[0.0f64, 0.0, 0.0, 110.0, -1.9, 0.0][..],
+    )
+    .unwrap();
+    tags.write_tag(
+        Tag::GeoKeyDirectoryTag,
+        &[1u16, 1, 0, 1, 2048, 0, 1, 4326][..],
+    )
+    .unwrap();
+    let data: Vec<u8> = (0..400)
+        .map(|i| u8::from((first_row..first_row + rows_on).contains(&(i / 20))))
+        .collect();
+    img.write_data(&data).unwrap();
+}
+
+#[test]
+fn burned_maps_add_burned_hectares_by_year_and_the_ratio() {
+    let c = Case::new("burned");
+    // Blok A is the 10 by 10 pixels at rows 10 to 19, columns 0 to 9.
+    burned_tif(&c.dir.join("y2015.tif"), 10, 10); // all of the block
+    burned_tif(&c.dir.join("y2017a.tif"), 0, 0); // nothing
+    burned_tif(&c.dir.join("y2017b.tif"), 10, 5); // half of the block
+    let p = |n: &str| format!("{}={}", &n[1..5], c.dir.join(n).to_str().unwrap());
+    let (code, message) = c.run(
+        &["early.csv", "late.csv"],
+        "area.geojson",
+        "out",
+        &[
+            "--burned",
+            &p("y2015.tif"),
+            "--burned",
+            &p("y2017a.tif"),
+            "--burned",
+            &p("y2017b.tif"),
+        ],
+    );
+    assert_eq!(code, Some(0), "{message}");
+    let r: serde_json::Value = serde_json::from_str(&c.read("out", "report.json")).unwrap();
+    let area = r["area"]["area_ha"].as_f64().unwrap();
+    let year = |y: i64| {
+        r["years"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["year"] == y)
+            .unwrap()
+            .clone()
+    };
+    let b15 = year(2015)["burned_ha"].as_f64().unwrap();
+    let b17 = year(2017)["burned_ha"].as_f64().unwrap();
+    assert!((b15 / area - 1.0).abs() < 0.03, "{b15} of {area}");
+    // Two maps of one year are united: the burned pixels are not counted twice.
+    assert!((b17 / area - 0.5).abs() < 0.03, "{b17} of {area}");
+    assert!(year(2016).get("burned_ha").is_none(), "no map for 2016");
+    let ratio = r["burned"]["footprint_to_burned"].as_f64().unwrap();
+    assert!(ratio > 0.0);
+    assert_eq!(
+        r["burned"]["years_with_map"],
+        serde_json::json!([2015, 2017])
+    );
+    assert!(r["run"]["inputs"].to_string().contains("y2015.tif"));
+    assert!(c.read("out", "report.md").contains("burned area"));
+
+    // Without maps there is nothing new in the report.
+    let (code, _) = c.run(&["early.csv"], "area.geojson", "plain", &[]);
+    assert_eq!(code, Some(0));
+    let plain: serde_json::Value = serde_json::from_str(&c.read("plain", "report.json")).unwrap();
+    assert!(plain["burned"].is_null());
+    assert!(plain["years"][0].get("burned_ha").is_none());
+
+    // A flag that is not YEAR=PATH is refused with the way to write it.
+    let (code, message) = c.run(
+        &["early.csv"],
+        "area.geojson",
+        "bad",
+        &["--burned", "oops.tif"],
+    );
+    assert_eq!(code, Some(2));
+    assert!(message.contains("YEAR=PATH"), "{message}");
+}
