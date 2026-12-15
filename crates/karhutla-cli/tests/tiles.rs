@@ -127,16 +127,35 @@ fn tiles_do_not_depend_on_the_order_of_the_files() {
 }
 
 #[test]
-fn another_satellite_is_refused() {
+fn tiles_of_noaa_20_name_their_satellite() {
+    let c = Case::new("noaa-only");
+    std::fs::write(
+        c.dir.join("noaa.csv"),
+        format!("{HEADER}{}", row(-2.0, 110.0, "2019-09-01", "N20", "n")),
+    )
+    .unwrap();
+    assert_eq!(c.run(&["noaa.csv"], "out").0, Some(0));
+    let index: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(c.dir.join("out/index.json")).unwrap())
+            .unwrap();
+    assert_eq!(index["satellite"], "NOAA-20");
+    assert!(index["source"].as_str().unwrap().contains("NOAA-20"));
+}
+
+#[test]
+fn two_satellites_in_one_set_are_refused() {
     let c = Case::new("noaa");
     std::fs::write(
         c.dir.join("noaa.csv"),
         format!("{HEADER}{}", row(-2.0, 110.0, "2015-09-01", "N20", "n")),
     )
     .unwrap();
-    let (code, message) = c.run(&["noaa.csv"], "out");
+    let (code, message) = c.run(&["early.csv", "noaa.csv"], "out");
     assert_eq!(code, Some(2));
-    assert!(message.contains("S-NPP"), "{message}");
+    assert!(
+        message.contains("one satellite") && message.contains("S-NPP"),
+        "{message}"
+    );
 }
 
 #[test]
@@ -199,4 +218,45 @@ fn extra_files_keep_only_cells_seen_in_the_main_files() {
         .unwrap();
     assert_eq!(run.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&run.stderr).contains("S-NPP"));
+}
+
+#[test]
+fn cells_from_another_satellite_limit_the_place() {
+    let c = Case::new("cells-from");
+    // A NOAA-20 box file with a row in a known cell and one far away.
+    std::fs::write(
+        c.dir.join("noaa.csv"),
+        format!(
+            "{HEADER}{}{}",
+            row(-2.0501, 110.0501, "2019-09-01", "N20", "n"),
+            row(5.5, 118.5, "2019-09-01", "N20", "n")
+        ),
+    )
+    .unwrap();
+    let args = [
+        "tiles".to_string(),
+        "--input".into(),
+        c.path("noaa.csv"),
+        "--cells-from".into(),
+        c.path("early.csv"),
+        "--out".into(),
+        c.path("out"),
+    ];
+    let run = Command::new(env!("CARGO_BIN_EXE_karhutla"))
+        .args(&args)
+        .output()
+        .unwrap();
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let index: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(c.dir.join("out/index.json")).unwrap())
+            .unwrap();
+    assert_eq!(index["satellite"], "NOAA-20");
+    assert_eq!(index["rows"], 1);
+    assert_eq!(index["extra_rows_dropped"], 1);
+    assert!(index["tiles"].get("S03_E110").is_some());
+    assert!(index["tiles"].get("N05_E118").is_none());
 }

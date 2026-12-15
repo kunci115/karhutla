@@ -111,9 +111,24 @@ fn refuses_bad_input() {
     let e = b.finish().unwrap_err();
     assert!(e.contains("no file"), "{e}");
 
-    let noaa = format!("{HEADER}{}", row(-2.05, 110.05, "2015-09-01", "N20", "n"));
-    let e = b.add_csv("noaa.csv", &noaa).unwrap_err();
-    assert!(e.contains("S-NPP") && e.contains("noaa.csv"), "{e}");
+    let noaa = format!("{HEADER}{}", row(-2.05, 110.05, "2019-09-01", "N20", "n"));
+    b.add_csv("noaa.csv", &noaa).unwrap();
+    let snpp = format!("{HEADER}{}", row(-2.05, 110.05, "2019-09-02", "N", "n"));
+    let e = b.add_csv("snpp.csv", &snpp).unwrap_err();
+    assert!(e.contains("one satellite") && e.contains("snpp.csv"), "{e}");
+    assert!(e.contains("NOAA-20") && e.contains("S-NPP"), "{e}");
+    let mixed = format!(
+        "{HEADER}{}{}",
+        row(-2.05, 110.05, "2019-09-03", "N20", "n"),
+        row(-2.05, 110.05, "2019-09-03", "N", "n")
+    );
+    let e = Builder::new(AREA, "")
+        .unwrap()
+        .add_csv("mix.csv", &mixed)
+        .unwrap_err();
+    assert!(e.contains("mix.csv"), "{e}");
+    let named: serde_json::Value = serde_json::from_str(&b.finish().unwrap()).unwrap();
+    assert_eq!(named["satellite"], "NOAA-20");
 
     let e = b.add_csv("broken.csv", "latitude\n1\n").unwrap_err();
     assert!(e.contains("broken.csv"), "{e}");

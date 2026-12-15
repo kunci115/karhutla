@@ -61,6 +61,7 @@ pub struct Builder {
     near: Option<BBox>,
     detections: Vec<Detection>,
     span: Option<(UtcMinutes, UtcMinutes)>,
+    satellite: Option<Satellite>,
     files: usize,
     rows_read: usize,
     cells: Option<String>,
@@ -127,6 +128,7 @@ impl Builder {
             near,
             detections: Vec::new(),
             span: None,
+            satellite: None,
             files: 0,
             rows_read: 0,
             cells: None,
@@ -134,14 +136,23 @@ impl Builder {
     }
 
     /// Adds the text of one FIRMS VIIRS CSV file. Returns the number of rows
-    /// read. A file with another satellite than S-NPP is refused whole.
+    /// read. A report uses one satellite (S-NPP, NOAA-20 or NOAA-21): a file
+    /// with another satellite than the files before it is refused whole.
     pub fn add_csv(&mut self, name: &str, text: &str) -> Result<usize, String> {
         let rows = read_firms_from(text.as_bytes(), name).map_err(|e| e.to_string())?;
-        if let Some(d) = rows.iter().find(|d| d.satellite != Satellite::SNpp) {
+        let expected = self.satellite.or_else(|| rows.first().map(|d| d.satellite));
+        if let (Some(expected), Some(d)) = (
+            expected,
+            rows.iter().find(|d| Some(d.satellite) != expected),
+        ) {
             return Err(format!(
-                "{name}: this report uses S-NPP only, and the file also has satellite {}",
-                d.satellite.code()
+                "{name}: a report uses one satellite at a time ({}), and the file also has satellite {}",
+                expected.name(),
+                d.satellite.name()
             ));
+        }
+        if self.satellite.is_none() {
+            self.satellite = expected;
         }
         // The record is the period the files cover, also where rows are dropped.
         for d in &rows {
@@ -191,6 +202,9 @@ impl Builder {
         };
         let mut report = area_report(&self.area, &catalog, record.clone(), &self.options.periods)
             .map_err(|e| e.to_string())?;
+        if let Some(satellite) = self.satellite {
+            report.set_satellite(satellite.name());
+        }
         if let Some(gaps) = &self.gaps {
             report
                 .set_data_gaps(gaps.clone())

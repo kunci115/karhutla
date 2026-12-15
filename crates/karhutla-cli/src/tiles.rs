@@ -15,15 +15,21 @@ const HEADER: &str =
 
 #[derive(clap::Args)]
 pub struct Args {
-    /// FIRMS VIIRS CSV files (S-NPP), or a directory of them.
+    /// FIRMS VIIRS CSV files of one satellite (S-NPP, NOAA-20 or NOAA-21), or a directory of them.
     #[arg(long, required = true, num_args = 1..)]
     input: Vec<PathBuf>,
-    /// More S-NPP files, such as a recent period from the FIRMS area API whose
+    /// More files of the same satellite, such as a recent period from the FIRMS area API whose
     /// box also holds neighbouring countries. Only rows in a 0.1° cell that
     /// has a hotspot in the `--input` files are kept; the number dropped is in
     /// `index.json` as `extra_rows_dropped`.
     #[arg(long, num_args = 1..)]
     extra_input: Vec<PathBuf>,
+    /// Files that say which 0.1° cells belong to the place, for a satellite
+    /// whose own files hold neighbouring countries too (NOAA-20 has no
+    /// Indonesia-only file). Any satellite; only their cells are used. When
+    /// given, rows of `--input` and `--extra-input` in other cells are dropped.
+    #[arg(long, num_args = 1..)]
+    cells_from: Vec<PathBuf>,
     /// Output directory: index.json and tiles/<name>.csv.gz.
     #[arg(long)]
     out: PathBuf,
@@ -72,18 +78,32 @@ pub fn run(args: &Args) -> Result<(), CliError> {
         rows.extend(read_firms(path)?);
         inputs.push(hash(path)?);
     }
-    let known: std::collections::HashSet<(i32, i32)> = rows
-        .iter()
-        .map(|d| ((d.lat * 10.0).floor() as i32, (d.lon * 10.0).floor() as i32))
-        .collect();
     let mut dropped = 0;
+    let cell = |d: &Detection| ((d.lat * 10.0).floor() as i32, (d.lon * 10.0).floor() as i32);
+    let mut known: std::collections::HashSet<(i32, i32)> = std::collections::HashSet::new();
+    if args.cells_from.is_empty() {
+        known.extend(rows.iter().map(cell));
+    } else {
+        for path in &crate::common::input_files(&args.cells_from)? {
+            known.extend(read_firms(path)?.iter().map(cell));
+        }
+        let before = rows.len();
+        rows.retain(|d| known.contains(&cell(d)));
+        dropped += before - rows.len();
+    }
     for path in &crate::common::input_files(&args.extra_input)? {
         let extra = read_firms(path)?;
-        if let Some(d) = extra.iter().find(|d| d.satellite != Satellite::SNpp) {
+        if let (Some(first), Some(d)) = (
+            rows.first(),
+            extra
+                .iter()
+                .find(|d| Some(d.satellite) != rows.first().map(|r| r.satellite)),
+        ) {
             return Err(format!(
-                "tiles are S-NPP only, and {} also has satellite {}",
+                "tiles hold one satellite, {}, and {} also has satellite {}",
+                first.satellite.name(),
                 path.display(),
-                d.satellite.code()
+                d.satellite.name()
             )
             .into());
         }
@@ -96,13 +116,20 @@ pub fn run(args: &Args) -> Result<(), CliError> {
         inputs.push(hash(path)?);
     }
     inputs.sort_by(|a, b| (&a.sha256, &a.file_name).cmp(&(&b.sha256, &b.file_name)));
-    if let Some(d) = rows.iter().find(|d| d.satellite != Satellite::SNpp) {
+    let satellites: std::collections::BTreeSet<Satellite> =
+        rows.iter().map(|d| d.satellite).collect();
+    if satellites.len() > 1 {
         return Err(format!(
-            "tiles are S-NPP only, and the input also has satellite {}",
-            d.satellite.code()
+            "tiles hold one satellite, and the input has {}",
+            satellites
+                .iter()
+                .map(|s| s.name())
+                .collect::<Vec<_>>()
+                .join(" and ")
         )
         .into());
     }
+    let satellite = satellites.into_iter().next().unwrap_or(Satellite::SNpp);
     let (Some(first), Some(last)) = (
         rows.iter().map(|d| d.time).min(),
         rows.iter().map(|d| d.time).max(),
@@ -145,7 +172,8 @@ pub fn run(args: &Args) -> Result<(), CliError> {
     }
     let index = json!({
         "schema": "karhutla.tiles/1",
-        "source": "NASA FIRMS VIIRS 375 m active fire, S-NPP",
+        "source": format!("NASA FIRMS VIIRS 375 m active fire, {}", satellite.name()),
+        "satellite": satellite.name(),
         "first_year": first.parts().0,
         "last_year": last.parts().0,
         "rows": rows.len(),

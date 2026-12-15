@@ -320,6 +320,53 @@ memory; an event that leaves that band and comes back is split.
 Not planned: a hosted service, accounts, and new hazard or spread models before
 the forward test says they are worth it.
 
+### The next five years
+
+This plan comes from a product review made on 15 December 2026. The market
+claims in it are judgements, not verified; each bet has a result that would
+prove it and one that would stop it.
+
+The strongest part of karhutla is the per-polygon fire history: deterministic,
+auditable and free. The hazard model is modest (Brier skill 0.095 out of
+sample) and the parametric test shows large basis risk, so karhutla is for
+**screening and reporting, not forecasting and not triggering payments**.
+
+| # | Bet | What to build | Proof | Stop signal |
+|---|---|---|---|---|
+| 1 | The trusted open "fire history of a polygon" component | NOAA-20/21 as the main record (S-NPP ended 2 Nov 2026), a second feed as a cross-check, a stable report schema, a validation page per country | 3 or more outside organisations run it unprompted within 12 months | No outside use after 12 months and 20 conversations |
+| 2 | A second geography (Brazil first, then Africa and Canada) | Repeat the validation against local burned-area references; keep a caveat table per region | Footprint-to-burned ratios hold within a factor of 2 | The ratios differ so much that the claims narrow to Indonesia |
+| 3 | Burned area added after the fact | A two-stage report: footprint first, then confirmed burned area (MCD64A1 or Sentinel-2) | Precision above 80 % at 70 % of events paid | No gain, or the data arrive too late |
+| 4 | Distribution to AI agents | MCP registries, one end-to-end recipe such as "screen this supplier list" | Installs and calls grow without outreach | Fewer than 50 distinct users after 6 months |
+| 5 | Seasonal hazard with weather | Rain (ERA5 or CHIRPS) and ENSO, seasonal rather than weekly | Skill above 0.3 in a quiet year, out of sample | Skill stays at or below 0.2: stop |
+| 6 | Paid hosting or support | Only after bet 1 has users | Two unprompted requests | None by month 18: stay open source |
+
+**Uses nobody has asked for yet, each to test in under four weeks**
+
+| Idea | Buyer | Smallest test | Why it could fail |
+|---|---|---|---|
+| Plot screening for the EU deforestation rules (palm, pulp, rubber, cocoa) | Importers, auditors, certifiers | Run 50 public plot polygons and send the reports to one supply-chain body | Hotspots are not deforestation evidence |
+| Fire-loss evidence for carbon-credit buffer pools and REDD+ | Registries, verifiers | Run 20 public project boundaries and compare with their stated risk | Registries are slow and use their own methods |
+| Indemnity cover for plantations | Small insurers, MGAs | Run the loss demo on an anonymised exposure file | Needs real vulnerability data, not invented values |
+| Haze early warning for districts | Disaster agencies | A weekly digest for one agency for four weeks | The hazard skill is low and liability is real |
+| Teaching material | University courses | A lesson plan offered to three lecturers | Small audience, no revenue |
+| Smoke-season exposure for health research | Epidemiologists | Reproduce one published haze-season analysis | Needs smoke transport, which karhutla lacks |
+| The loss engine for other perils (flood, landslide) | Micro-insurance start-ups | A flood example with a public event list | Mature open engines may exist (unverified) |
+| Claim checking for journalists, over MCP | Journalists, NGOs | Give three journalists the MCP server for a week | Small audience that does not pay |
+
+**Biggest risks:** one data source whose satellite ended (test NOAA-20/21 now
+and keep a cross-check feed); one developer (freeze the scope, write a
+contributor guide, find a co-maintainer); validation in Indonesia only with
+modest skill (validate a second country, repeat the parametric test in a quiet
+year).
+
+**The next 90 days:** make the NOAA-20/21 record the main one and run one
+outside pilot. Weeks 1 to 4: demo and MCP on NOAA-20, and the headline checks
+repeated on the overlap period. Weeks 5 to 12: screen 50 to 100 public plots and
+ask each organisation already contacted for one concrete outcome, a list of
+polygons to run or a reason why not. No new hazard or spread work. If nobody
+supplies polygons, choose the teaching and research route and stop pursuing
+commercial ones.
+
 ## Crates
 
 | Crate | Contents |
