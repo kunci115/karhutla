@@ -1,0 +1,51 @@
+# Using karhutla (notes for people and AI agents)
+
+Pure-Rust workspace for wildfire hazard and catastrophe loss modelling from
+NASA FIRMS VIIRS 375 m hotspot CSV files. License MIT OR Apache-2.0.
+
+## Pick the entry point
+
+| You want | Use |
+|---|---|
+| Fire events from hotspots | `karhutla events`, or crate `karhutla-events` |
+| Weekly probability of a hotspot per 0.1° cell | `karhutla hazard`, crate `karhutla-hazard` |
+| Next-day hotspot spread | `karhutla spread`, crate `karhutla-spread` |
+| Loss curves (ELT, YLT, OEP/AEP, AAL) | `karhutla loss run`, crate `karhutla-loss` |
+
+Install the CLI: `cargo install --git https://github.com/kunci115/karhutla karhutla-cli`.
+The crates are not on crates.io yet; depend on them by git.
+
+## Inputs
+
+- Hotspots: FIRMS VIIRS CSV. Only S-NPP rows are accepted by hazard, spread and
+  loss; other satellites are refused, not mixed in.
+- Exposure CSV: `lat,lon,class,value` (positions in degrees; a swapped
+  latitude and longitude is refused).
+- Vulnerability CSV: `class,intensity,mean_ratio,cv`. Fire intensity is binary
+  (1 inside a hotspot footprint).
+- Details and download steps: `docs/data.md`.
+
+## Loss library in short
+
+`Elt::build(events, first_year..=last_year, large_per_season)` builds the event
+loss table from `(id, year, EventLoss{mean, sd, max})`; `run(elt, &Settings)`
+returns an `Outcome` with `curves`, `intervals`, `aal`, `aal_exact`. A runnable
+example is the doctest in `crates/karhutla-loss/src/lib.rs`.
+
+## Things to get right
+
+- The record length is the number of seasons the input files cover. With S
+  seasons there are S distinct annual outcomes; `beyond_record` marks return
+  periods longer than that. `resample` has no interval beyond the record;
+  `parametric` does, and depends on `--large-per-season`.
+- Results are deterministic: same inputs, seed and settings give identical bytes
+  at any thread count. Do not add `std` `exp`, `ln` or `powf` (use `libm`).
+- Demo loss values are invented, not real losses.
+
+## Develop
+
+```sh
+cargo fmt --all --check
+cargo clippy --all-targets -- -D warnings
+cargo test --release
+```

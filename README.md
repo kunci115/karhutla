@@ -12,7 +12,14 @@
 *Karhutla* (**ke**ba**kar**an **hut**an dan **la**han) is the Indonesian term for
 forest and land fires. This library turns satellite fire detections into fire
 events, checks them against reference data, estimates the weekly probability of
-fire, and predicts where new hotspots appear near today's fires.
+fire, and predicts where new hotspots appear near today's fires, and turns the events into
+catastrophe-model loss curves (event loss table, OEP/AEP, return periods,
+average annual loss).
+
+**Use it when** you need wildfire hazard or loss modelling from NASA FIRMS
+VIIRS hotspots, in Rust, with results that are identical on every machine and
+every thread count. **Do not use it** for burned-area mapping, fire-front
+physics or operational warnings; see [Limits](#limits).
 
 ```mermaid
 flowchart LR

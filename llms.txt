@@ -1,0 +1,24 @@
+# karhutla
+
+> Pure-Rust library and CLI for wildfire modelling from NASA FIRMS VIIRS 375 m hotspots: fire events, validation, weekly hazard probability, next-day spread, and catastrophe loss curves (event loss table, year loss table, OEP/AEP, return periods, average annual loss). Deterministic: same input and settings give the same bytes at any thread count. Tested on Indonesian forest and land fires (karhutla), 2012-2025.
+
+Not for: burned-area mapping, fire-front physics, operational early warning. Loss values in the demos are invented.
+
+## Docs
+- [README](README.md): install, CLI usage, limits, roadmap
+- [AGENTS.md](AGENTS.md): how to use the crates as a library, inputs and formats
+- [Data](docs/data.md): where the inputs come from
+- [Validation v0.4 (loss)](docs/validation-v0.4.md)
+- [Validation v0.3 (spread)](docs/validation-v0.3.md)
+- [Validation v0.2 (hazard)](docs/validation-v0.2.md)
+- [Validation v0.1 (events)](docs/validation-v0.1.md)
+
+## Crates
+- karhutla-core: types and geometry
+- karhutla-io: readers and writers (FIRMS CSV, GeoTIFF)
+- karhutla-events: event grouping in space and time
+- karhutla-validate: validation and calibration metrics
+- karhutla-hazard: weekly fire probability and backtest
+- karhutla-spread: next-day hotspot spread and backtest
+- karhutla-loss: event and year loss tables, exceedance curves
+- karhutla-cli: the `karhutla` command
