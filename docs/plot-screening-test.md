@@ -26,25 +26,34 @@ karhutla report --input firms/ --peat peat.tif --area plots.geojson --per-featur
 
 ## Result
 
+Counted with the conversion year of each patch (it is in the polygon file), so a
+hotspot before a patch became a plantation does not count:
+
 | | Plots of 100 |
 |---|---|
 | Any hotspot in 2012 to 2025 | 66 |
-| Any hotspot in 2021 to 2025 (after the EU cut-off year) | 13 |
+| Hotspot only in or before the conversion year (not a plantation fire) | 11 |
+| Hotspot after the conversion year | 55 |
+| Hotspot in 2021 to 2025, after the conversion year | 13 |
 | More than half of the plot on peat | 11 |
 
-The median plot has about 1 ha a year under hotspots.
+The median patch was converted in 2008, before the hotspot record starts, so
+for most plots every hotspot of the record falls after conversion. Of the 74
+plots converted by 2012, 42 had a hotspot after conversion. The median plot has
+about 1 ha a year under hotspots.
+
+(An earlier version of this note said the 66 % was mostly fire before
+conversion. That was a guess made before counting. The count shows the
+opposite: only 11 of the 66.)
 
 ## How to read it
 
 - **The tool does the job it was built for:** a ranked list of plots by fire
   history, with peat share and the days without satellite data, for 100 plots in
   seconds and with no upload.
-- **It does not show what a buyer needs.** A hotspot before a patch was
-  converted is a fire on forest or scrub, not on a plantation; the 66 % is mostly
-  that. The conversion year is in the polygon file, and a screening would have to
-  count hotspots only from that year on. This test did not.
 - **A hotspot is not deforestation evidence.** The EU rules ask whether forest
-  was cleared after 31 December 2020. Hotspots say fire, not land cover.
+  was cleared after 31 December 2020. Hotspots say fire, not land cover, and an
+  old plantation can burn without any forest loss.
 - **A year without hotspots is not proof of no fire** (clouds, smoke, peat
   smouldering, satellite outages).
 - The plots are one random draw from one dataset; no precision or recall was
@@ -52,6 +61,7 @@ The median plot has about 1 ha a year under hotspots.
 
 ## What would make it useful
 
-Count hotspots only after each plot's conversion year; add a column "years with
-fire since the cut-off"; and test it against a list of plots that someone with
-local knowledge says burned.
+Add a column "years with fire since the cut-off" to the per-feature summary and
+test it against a list of plots that someone with local knowledge says burned.
+The conversion year is not needed by the tool; it only matters for plots
+converted inside the record.
