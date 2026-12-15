@@ -61,6 +61,10 @@ cargo install karhutla-cli        # from crates.io, version 0.6.0
 cargo install --git https://github.com/kunci115/karhutla karhutla-cli   # the newest code
 ```
 
+Or download a prebuilt binary for macOS, Linux or Windows from the
+[releases page](https://github.com/kunci115/karhutla/releases) (each file has a
+`.sha256` next to it).
+
 ## Use
 
 Download VIIRS 375 m detections as CSV from
