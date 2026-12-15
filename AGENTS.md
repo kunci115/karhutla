@@ -11,6 +11,7 @@ NASA FIRMS VIIRS 375 m hotspot CSV files. License MIT.
 | Weekly probability of a hotspot per 0.1° cell | `karhutla hazard`, crate `karhutla-hazard` |
 | Next-day hotspot spread | `karhutla spread`, crate `karhutla-spread` |
 | Loss curves (ELT, YLT, OEP/AEP, AAL) | `karhutla loss run`, crate `karhutla-loss` |
+| Fire history of one polygon, as JSON for an interface | `karhutla report --area`, crate `karhutla-report` |
 
 Install the CLI: `cargo install --git https://github.com/kunci115/karhutla karhutla-cli`.
 The crates are not on crates.io yet; depend on them by git.

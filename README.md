@@ -46,6 +46,8 @@ flowchart LR
 - **Loss curves:** an event loss table, a year loss table, OEP/AEP curves and the
   average annual loss from fire events, asset values and damage curves, with
   periods beyond the record flagged.
+- **Area report:** give a GeoJSON polygon, get one JSON report with the fire
+  history, the share of the area under hotspots each year and return periods.
 - **Deterministic:** the same input and configuration give the same bytes at any
   thread count and row order.
 - **Pure Rust** library and CLI, with no system GIS libraries to install.
@@ -93,6 +95,8 @@ karhutla spread predict --input ... --wind wind/ --report out/report.json \
 karhutla loss run --input 2012.csv --input 2013.csv ... \
   --exposure exposure.csv --vulnerability vulnerability.csv --out out/ \
   [--model resample|parametric] [--years 100000] [--damage-correlation 1]
+# Fire history of one area: report.json (schema karhutla.area-report/1), report.md
+karhutla report --input 2012.csv --input 2013.csv ... --area area.geojson --out out/
 # An example exposure with invented values, only where events burned
 karhutla loss demo-exposure --input ... --peat peat.tif \
   --value-peat 100 --value-other 10 --out out/
@@ -169,6 +173,13 @@ loss (32.1 and 32.0 million units) and differ in the tail: 14 seasons give only
 fitted model can pass it, with wide intervals. Details are in
 [docs/validation-v0.4.md](docs/validation-v0.4.md).
 
+### Area report
+
+For a 0.5° block of peat in Central Kalimantan (308,025 ha), `karhutla report`
+takes 4.4 seconds on the 2012–2025 files: fire in 14 of 14 years, a mean hotspot
+footprint of 18,852 ha a year, and 96,314 ha (31% of the block) in 2015. The
+fields of the report are described in [docs/report.md](docs/report.md).
+
 ## Limits
 
 - **Event grouping depends on what you compare it with.** Against tighter
@@ -206,6 +217,7 @@ fitted model can pass it, with wide intervals. Details are in
 | `karhutla-hazard` | weekly fire probability and its backtest |
 | `karhutla-spread` | next-day hotspot spread and its backtest |
 | `karhutla-loss` | event and year loss tables, exceedance curves |
+| `karhutla-report` | fire history of one area as one JSON report |
 | `karhutla-cli` | the `karhutla` command |
 
 ## License

@@ -2,6 +2,7 @@ mod calibrate;
 mod common;
 mod hazard;
 mod loss;
+mod report;
 mod spread;
 mod validate;
 
@@ -65,6 +66,8 @@ enum Command {
         #[command(subcommand)]
         command: loss::Command,
     },
+    /// Fire history and return periods of one area, as one JSON report.
+    Report(report::Args),
 }
 
 fn run_events(input: &InputArgs, link: &LinkArgs) -> Result<(), CliError> {
@@ -108,6 +111,7 @@ fn main() -> ExitCode {
         Command::Hazard { command } => hazard::run(&command),
         Command::Spread { command } => spread::run(&command),
         Command::Loss { command } => loss::run_command(&command),
+        Command::Report(args) => report::run(&args),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

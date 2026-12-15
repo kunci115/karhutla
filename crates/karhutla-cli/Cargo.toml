@@ -22,6 +22,7 @@ karhutla-events = { path = "../karhutla-events", version = "0.1.0" }
 karhutla-hazard = { path = "../karhutla-hazard", version = "0.1.0" }
 karhutla-spread = { path = "../karhutla-spread", version = "0.1.0" }
 karhutla-loss = { path = "../karhutla-loss", version = "0.1.0" }
+karhutla-report = { path = "../karhutla-report", version = "0.1.0" }
 clap = { version = "4", features = ["derive"] }
 rayon = "1"
 serde = { version = "1", features = ["derive"] }
