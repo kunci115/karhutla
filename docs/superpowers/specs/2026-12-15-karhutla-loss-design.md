@@ -1,202 +1,210 @@
-# Rancangan v0.4: mesin kerugian (ELT, YLT, OEP/AEP)
+# Design v0.4: loss engine (ELT, YLT, OEP/AEP)
 
-Tanggal: 2026-12-15. Status: menunggu persetujuan. Lanjutan dari
-[rancangan perpustakaan](2026-12-12-karhutla-library-design.md), fase setelah
-events, hazard, dan spread.
+Date: 2026-12-15. Status: awaiting approval. Follows the
+[library design](2026-12-12-karhutla-library-design.md), the phase after
+events, hazard and spread.
 
-## Tujuan dan alasan
+## Goal and reason
 
-Mengisi celah: di Python sudah ada OasisLMF dan CLIMADA, di Rust belum ada
-crate yang mengubah **kejadian bencana + nilai aset + kurva kerusakan** menjadi
-**tabel kejadian (ELT), tabel kerugian tahunan (YLT), kurva OEP/AEP dan rata-rata
-kerugian tahunan (AAL)**. Crate `prospicio-aggregate` ada, tetapi aktuaria umum:
-tidak mengenal kejadian dengan lokasi. Hasil harus sama di semua thread dan di
-M5 (aturan proyek).
+Fill a gap: Python has OasisLMF and CLIMADA, Rust has no crate that turns
+**catastrophe events + asset values + damage curves** into an **event loss table
+(ELT), a year loss table (YLT), OEP/AEP curves and the average annual loss
+(AAL)**. The crate `prospicio-aggregate` exists, but it is general actuarial
+code: it knows nothing about events with a location. Results must be identical at
+any thread count and on the M5 (project rule).
 
-Pilihan pengguna: **A**, mesin umum yang bisa diuji secara matematis; demonya
-memakai kejadian api Indonesia dan nilai aset contoh yang diberi label karangan.
+User's choice: **A**, a general engine that can be tested mathematically. The
+demo uses Indonesian fire events and example asset values that are labelled as
+invented.
 
-### Bukan tujuan
+### Non-goals
 
-- Perkiraan kerugian rupiah yang sebenarnya untuk Indonesia (tidak ada data nilai
-  aset atau kerusakan yang diperiksa).
-- Reasuransi berlapis, kebijakan, deduktibel, dan penggandaan pasca-kejadian.
-- Kerugian dari asap, kesehatan, atau karbon.
+- A real rupiah loss estimate for Indonesia (no asset-value or damage data has
+  been checked).
+- Layered reinsurance, policies, deductibles and post-event demand surge.
+- Losses from smoke, health or carbon.
 
-### Anti-tujuan (dianggap gagal walau lulus tes)
+### Anti-goals (failure even if the tests pass)
 
-- Angka periode ulang di atas panjang rekor dicetak seolah-olah didukung data.
-- Hasil bergantung pada jumlah thread.
-- Demo dibaca sebagai kerugian nyata.
+- A return period above the record length is printed as if the data supported it.
+- Results depend on the number of threads.
+- The demo is read as a real loss.
 
-## Pendekatan
+## Approaches
 
-| | Cara | Catatan |
+| | Method | Note |
 |---|---|---|
-| 1 | Ulang musim sejarah (`resample`) | dasar; kejadian satu musim tetap bersama |
-| 2 | Model frekuensi dan keparahan (`parametric`) | pilihan; satu-satunya yang bisa melewati rekor |
-| 3 | Dari peluang mingguan v0.2 | ditolak: petak berdiri sendiri, kerugian serentak hilang |
+| 1 | Resample historical seasons (`resample`) | base; the events of one season stay together |
+| 2 | Frequency and severity model (`parametric`) | option; the only one that can pass the record |
+| 3 | From the v0.2 weekly probabilities | rejected: cells are independent, so simultaneous losses vanish |
 
-Dipilih: **1 sebagai dasar, 2 sebagai pilihan**.
+Chosen: **1 as the base, 2 as an option**.
 
-**Batas yang harus jujur:** `S` musim sejarah (14 pada data kita) hanya memberi
-`S` hasil tahunan berbeda. Kurva cara 1 adalah tangga `S` anak; ia mulus hanya
-karena ketidakpastian kerusakan per kejadian ditarik acak. Maka:
+**An honest limit:** `S` historical seasons (14 in our data) give only `S`
+different annual outcomes. The curve of method 1 is a staircase of `S` steps; it
+looks smooth only because the damage uncertainty of each event is drawn at
+random. Therefore:
 
-- Periode ulang `R ≤ S`: nilai dari data.
-- `R > S`: setiap baris `curves.csv` membawa kolom `di_luar_rekor = true`. Cara 1
-  tetap mencetak nilainya (yang tidak bisa melewati musim terburuk, ditandai),
-  tanpa rentang. Cara 2 mencetak nilai dan rentang ketidakpastian.
-- Tidak ada baris tanpa kolom itu; tes memeriksanya.
+- Return period `R ≤ S`: the value comes from the data.
+- `R > S`: every row of `curves.csv` carries a column `beyond_record = true`.
+  Method 1 still prints the value (it cannot exceed the worst season, and is
+  flagged), without an interval. Method 2 prints the value and an uncertainty
+  interval.
+- No row lacks that column; a test checks it.
 
-## Skala: kejadian kecil dipadatkan
+## Scale: small events are condensed
 
-Katalog api punya sekitar **140 ribu kejadian per musim**, kebanyakan satu
-hotspot. Memilih tiap kejadian untuk tiap tahun simulasi tidak layak
-(`Y·λ ≈ 10¹⁰`). Maka kejadian dibagi oleh ambang `τ` pada `mean_loss`:
+The fire catalog holds about **140 thousand events per season**, most of them a
+single hotspot. Drawing every event for every simulated year is not feasible
+(`Y·λ ≈ 10¹⁰`). So events are split by a threshold `τ` on `mean_loss`:
 
-- **Besar** (`mean_loss ≥ τ`): disimulasikan satu per satu. `τ` dipilih sebagai
-  nilai terkecil yang membuat rata-rata kejadian besar per musim paling banyak
-  `M` (bawaan 200).
-- **Kecil**: per musim hanya disimpan jumlah rata-rata dan jumlah ragam
-  (`Σ mean`, `Σ var`). Kerugian kecil satu tahun ditarik dari Normal (dipotong di
-  nol) dengan parameter musim itu. Kejadian kecil tidak ikut OEP; kesalahan
-  OEP paling besar `τ`.
-- `τ` dan `M` ditulis di laporan. Tes membandingkan hasil dengan simulasi penuh
-  tanpa pemadatan pada data sintetis menengah; selisih AAL dan AEP harus di bawah
-  toleransi yang ditetapkan di tes.
+- **Large** (`mean_loss ≥ τ`): simulated one by one. `τ` is the smallest value
+  that keeps the average number of large events per season at most `M` (default
+  200).
+- **Small**: per season only the sum of means and the sum of variances are kept
+  (`Σ mean`, `Σ var`). The small loss of a year is drawn from a Normal
+  (truncated at zero) with the parameters of that season. Small events do not
+  enter the OEP; the OEP error is at most `τ`.
+- `τ` and `M` are written to the report. A test compares the result with a full
+  simulation without condensing on medium-sized synthetic data; the AAL and AEP
+  differences must stay under a tolerance set in the test.
 
-## Alur dan antarmuka
+## Flow and interfaces
 
 ```
-footprints (event, sel, intensitas) ─┐
-exposure   (lat, lon, kelas, nilai) ─┼─> ELT ─> YLT ─> OEP, AEP, AAL
-vulnerability (kelas, intensitas → rasio, cv) ┘
+footprints (event, cell, intensity) ─┐
+exposure   (lat, lon, class, value) ─┼─> ELT ─> YLT ─> OEP, AEP, AAL
+vulnerability (class, intensity → ratio, cv) ┘
 ```
 
-Crate baru `karhutla-loss`. Tipe inti tidak bergantung pada api.
+New crate `karhutla-loss`. Its core types do not depend on fire.
 
-- `Exposure`: baris `(lat, lon, class, value)`, dipetakan ke `core::geo::Cell`
-  (fungsi `cell_y` dan `cell_x`) yang sama dengan jejak kejadian. Dibaca
-  sebagai aliran; hanya sel yang ada di gabungan jejak yang disimpan, sehingga
-  memori `O(min(A, sel jejak))`, bukan `O(A)`.
-- `Vulnerability`: per kelas, titik-titik `(intensitas, rasio rata-rata, cv)`;
-  interpolasi linear; tetap di luar ujung.
-- `Footprint`: `(event, cell, intensity)`. Adaptor api memakai
-  `Event::footprint` dengan intensitas 1.
-- Tahun sebuah kejadian: tahun kalender (UTC) dari `first`. Kejadian yang
-  melewati 31 Desember masuk tahun awalnya.
-- `Elt`: per kejadian `(id, year, rate, mean_loss, sd, max_loss)`; `rate = 1/S`
-  (kejadian itu terjadi sekali dalam `S` musim); `max_loss` = nilai terpapar di
-  jejaknya.
-- Ketidakpastian sekunder per kejadian: satu tarikan Beta dengan rata-rata
-  `mean_loss` dan simpangan `sd` pada rentang `[0, max_loss]`. Simpangan
-  gabungan: `sd² = (1−ρ)·Σ var_sel + ρ·(Σ sd_sel)²`, `ρ` = `--damage-correlation`
-  (bawaan 1: kerusakan dalam satu jejak api berkorelasi kuat). Kejadian
-  berbeda saling bebas.
-- `Ylt`: per tahun simulasi `(year_index, n_large, max_event_loss, total_loss)`.
-  Baris per kejadian hanya jika diminta (`--event-rows`).
-- Posisi plot: peluang terlampaui peringkat ke-`k` terbesar = `k/(Y+1)`;
-  nilai pada periode ulang `R` diinterpolasi linear antara dua statistik
-  terurut di posisi `(Y+1)/R`. OEP memakai kerugian kejadian terbesar per tahun,
-  AEP total per tahun.
+- `Exposure`: rows `(lat, lon, class, value)`, mapped to the same
+  `core::geo::Cell` (functions `cell_y` and `cell_x`) as the event footprints. It
+  is read as a stream; only cells that appear in the union of footprints are
+  kept, so memory is `O(min(A, footprint cells))`, not `O(A)`.
+- `Vulnerability`: per class, points `(intensity, mean ratio, cv)`; linear
+  interpolation; constant outside the ends.
+- `Footprint`: `(event, cell, intensity)`. The fire adapter uses
+  `Event::footprint` with intensity 1.
+- Year of an event: the calendar year (UTC) of `first`. An event that crosses
+  31 December belongs to its starting year.
+- `Elt`: per event `(id, year, rate, mean_loss, sd, max_loss)`; `rate = 1/S`
+  (the event happened once in `S` seasons); `max_loss` is the exposed value in
+  its footprint.
+- Secondary uncertainty per event: one Beta draw with mean `mean_loss` and
+  standard deviation `sd` on `[0, max_loss]`. Combined deviation:
+  `sd² = (1−ρ)·Σ var_cell + ρ·(Σ sd_cell)²`, with `ρ` = `--damage-correlation`
+  (default 1: damage within one fire footprint is strongly correlated). Different
+  events are independent.
+- `Ylt`: per simulated year `(year_index, n_large, max_event_loss, total_loss)`.
+  Rows per event only on request (`--event-rows`).
+- Plotting position: the exceedance probability of the `k`-th largest value is
+  `k/(Y+1)`; the value at return period `R` is interpolated linearly between the
+  two order statistics around position `(Y+1)/R`. OEP uses the largest event loss
+  of each year, AEP the total of each year.
 - CLI: `karhutla loss run --input firms.csv ... --exposure exposure.csv
   --vulnerability vulnerability.csv --out out/ [--years 100000] [--seed 1]
-  [--model resample|parametric] [--damage-correlation 1]`; menulis `elt.csv`,
-  `ylt.csv`, `curves.csv`, `report.json`, `report.md` dengan hash masukan.
+  [--model resample|parametric] [--damage-correlation 1]`; it writes `elt.csv`,
+  `ylt.csv`, `curves.csv`, `report.json` and `report.md` with input hashes.
   `karhutla loss demo-exposure --peat peat.tif --value-peat X --value-other Y
-  --out exposure.csv` membuat exposure contoh (per hektare) hanya di sel
-  yang ada jejak kejadian.
+  --out exposure.csv` makes an example exposure (per hectare) only in the cells
+  that have an event footprint.
 
-Nilai tertanggung hanyalah angka dalam satuan pengguna; library tidak mengenal
-mata uang.
+Insured values are plain numbers in the user's unit; the library knows no
+currency.
 
-## Model cara 2 (`parametric`)
+## Method 2 (`parametric`)
 
-- Frekuensi kejadian besar per musim: binomial negatif dengan metode momen
-  (Poisson bila ragam sampel ≤ rata-rata). Menangkap musim El Niño lewat
-  overdispersi, bukan lewat pasangan musimnya.
-- Keparahan kejadian besar: badan empiris (sampler alias), ekor di atas `u` =
-  persentil ke-75 dengan Pareto Umum (GPD) dari momen berbobot peluang (rumus
-  tertutup, tanpa iterasi). Ekor hanya dipasang bila ada ≥ 30 kejadian di atas
-  `u`; kalau tidak, ekor memakai data apa adanya dan laporan menulis
-  "ekor tidak dipasang".
-- Kerugian kecil per tahun: musim ditarik seragam dari `S`, dengan Normal seperti
-  di atas.
-- Rentang ketidakpastian: bootstrap persentil 95% atas `S` musim; tiap ulangan
-  memasang ulang model dan mengevaluasi kurva dengan `Y_b` tahun (bawaan 5.000),
-  `B` ulangan (bawaan 200). Cara 1 tidak punya rentang bootstrap untuk `R > S`;
-  untuk `R ≤ S` rentang dari bootstrap `B = 1000` atas `S` musim dengan total
-  musim (tanpa ketidakpastian sekunder).
+- Frequency of large events per season: negative binomial by the method of
+  moments (Poisson when the sample variance is at most the mean). It captures
+  El Niño seasons through overdispersion, not through pairing the seasons.
+- Severity of large events: empirical body (alias sampler), tail above `u` = the
+  75th percentile with a Generalised Pareto (GPD) from probability-weighted
+  moments (closed form, no iteration). The tail is fitted only when at least 30
+  events lie above `u`; otherwise the tail uses the data as they are and the
+  report says "tail not fitted".
+- Small loss per year: a season drawn uniformly from `S`, with the Normal above.
+- Uncertainty interval: 95% percentile bootstrap over the `S` seasons; each
+  replicate refits the model and evaluates the curve with `Y_b` years (default
+  5,000), `B` replicates (default 200). Method 1 has no bootstrap interval for
+  `R > S`; for `R ≤ S` the interval comes from a bootstrap with `B = 1000` over
+  the `S` seasons, using season totals (without secondary uncertainty).
 
-## Kompleksitas (Big-O)
+## Complexity (Big-O)
 
-Notasi: `A` baris exposure, `K` titik kurva, `E` kejadian, `F` sel jejak seluruh
-kejadian, `q` kelas per sel (kecil), `Y` tahun simulasi, `M` kejadian besar per
-musim (≤ 200), `R` periode ulang, `P` thread, `S` musim, `B` ulangan bootstrap.
+Notation: `A` exposure rows, `K` curve points, `E` events, `F` footprint cells
+over all events, `q` classes per cell (small), `Y` simulated years, `M` large
+events per season (≤ 200), `R` return periods, `P` threads, `S` seasons, `B`
+bootstrap replicates.
 
-| Tahap | Waktu | Memori | Cara |
+| Step | Time | Memory | How |
 |---|---|---|---|
-| Baca exposure dan simpan yang relevan | O(A + F) | O(sel jejak) | aliran; tabel hash hanya untuk pencarian, jumlah mengikuti urutan jejak yang terurut |
-| Kerugian satu kejadian | O(F_e · (1 + q·log K)) | O(1) | satu lintasan atas sel jejak terurut |
-| ELT seluruhnya | O(F · q · log K) | O(E) | tiap jejak dibuang setelah dipakai; tidak ada gabungan E×A |
-| Pilih `τ`, padatkan kejadian kecil | O(E) | O(E) | pemilihan kuantil |
-| Sampler (parametric) | O(M·S) | O(M·S) | alias atas kejadian besar |
-| Satu tahun simulasi | O(1 + M) | O(1) | musim ditarik atau `N~NB` kejadian besar |
-| YLT seluruhnya | O(Y·M / P) | O(Y) | hanya ringkasan per tahun disimpan |
-| Kurva OEP dan AEP | O(Y log Y + R) | O(Y) | urut sekali (urutan paralel, `total_cmp`) |
-| AAL | O(Y) | O(1) | jumlah per potongan tetap |
-| Bootstrap cara 1 | O(B · S log S) | O(S) | |
-| Bootstrap cara 2 | O(B · (S log S + Y_b·M / P)) | O(Y_b) | memasang ulang dan menyimulasikan lagi |
+| Read exposure and keep what is relevant | O(A + F) | O(footprint cells) | streamed; a hash table only for lookup, sums follow the sorted footprint order |
+| Loss of one event | O(F_e · (1 + q·log K)) | O(1) | one pass over the sorted footprint cells |
+| Whole ELT | O(F · q · log K) | O(E) | each footprint is dropped after use; no E×A join |
+| Choose `τ`, condense small events | O(E) | O(E) | quantile selection |
+| Sampler (parametric) | O(M·S) | O(M·S) | alias over the large events |
+| One simulated year | O(1 + M) | O(1) | a season is drawn, or `N~NB` large events |
+| Whole YLT | O(Y·M / P) | O(Y) | only the per-year summary is kept |
+| OEP and AEP curves | O(Y log Y + R) | O(Y) | sort once (parallel sort, `total_cmp`) |
+| AAL | O(Y) | O(1) | sum per fixed chunk |
+| Bootstrap, method 1 | O(B · S log S) | O(S) | |
+| Bootstrap, method 2 | O(B · (S log S + Y_b·M / P)) | O(Y_b) | refit and simulate again |
 
-Aturan: tidak ada tahap yang kuadratik dalam `E`, `A`, atau `Y`; tidak ada
-penyimpanan baris per kejadian per tahun kecuali diminta.
+Rule: no step is quadratic in `E`, `A` or `Y`; no per-event per-year rows are
+stored unless requested.
 
-## Determinisme
+## Determinism
 
-- Tahun dibagi ke potongan tetap (ukuran konstan, tidak bergantung pada
-  thread); tiap potongan punya aliran acak `SplitMix64` dari
-  `(seed, nomor potongan)`. Hasil tiap tahun ditulis ke indeksnya sendiri.
-- Jumlah (AAL) dijumlahkan per potongan lalu berurutan; urutan memakai
-  `total_cmp`. Fungsi transendental lewat `libm`, seperti fase sebelumnya.
-- Tes: laporan identik byte pada 1 dan 10 thread dan pada urutan masukan terbalik.
+- Years are split into fixed chunks (constant size, independent of the thread
+  count); each chunk has its own `SplitMix64` stream from `(seed, chunk number)`.
+  The result of each year is written to its own index.
+- Sums (AAL) are added per chunk and then in order; sorting uses `total_cmp`.
+  Transcendental functions go through `libm`, as in earlier phases.
+- Test: reports are byte-identical at 1 and 10 threads and with the input order
+  reversed.
 
-## Pengujian
+## Testing
 
-Kebenaran matematis (jawaban diketahui):
+Mathematical correctness (known answers):
 
-- Satu kejadian, laju `r`, kerugian tetap `L` (cara 2): AAL = `r·L`;
-  peluang terlampaui `L` pada OEP = `1−e^{−r}`, dalam pita toleransi galat Monte
-  Carlo (4 simpangan baku binomial).
-- Poisson majemuk dengan keparahan eksponensial: AAL dan OEP dibandingkan
-  rumus tertutup; AEP dengan hasil Panjer yang ditulis ringkas di tes.
-- Kurva kerusakan: rasio 0 pada intensitas 0, nilai kurva di titik simpul,
-  interpolasi di antara, tetap di luar ujung.
-- Exposure kosong atau tidak bertemu jejak: AAL nol, bukan galat.
-- Setiap baris `curves.csv` punya kolom `di_luar_rekor`; benar tepat saat `R > S`.
-- Pemadatan kejadian kecil dibandingkan simulasi penuh (di atas).
-- Perbandingan silang dengan perhitungan Python lokal (numpy) pada contoh kecil;
-  skrip Python tidak masuk repo.
-- Benchmark skala: waktu dengan `Y` 10× lipat kira-kira 10× lipat (bukan
-  100×); benchmark terpisah, bukan tes yang gagal bila mesin lambat.
+- One event, rate `r`, fixed loss `L` (method 2): AAL = `r·L`; the probability
+  of exceeding `L` in the OEP is `1−e^{−r}`, within a Monte Carlo error band
+  (4 binomial standard deviations).
+- Compound Poisson with exponential severity: AAL and OEP against the closed
+  form; AEP against a short Panjer recursion written in the test.
+- Damage curve: ratio 0 at intensity 0, the curve value at the nodes,
+  interpolation between them, constant beyond the ends.
+- Empty exposure, or exposure that meets no footprint: AAL is zero, not an
+  error.
+- Every row of `curves.csv` has the column `beyond_record`; it is true exactly
+  when `R > S`.
+- Condensing of small events against the full simulation (above).
+- Cross-check against a local Python (numpy) computation on small examples; the
+  Python script is not part of the repository.
+- Scale benchmark: with 10× as many `Y`, time is about 10× (not 100×); a
+  separate benchmark, not a test that fails when the machine is slow.
 
-Data nyata: kejadian api 2012–2025 dari berkas FIRMS S-NPP; exposure contoh dari
-peta gambut dengan nilai karangan per hektare; hasil ditulis di
-`docs/validation-v0.4.md` apa adanya, dengan label "nilai contoh, bukan kerugian
-nyata".
+Real data: fire events 2012–2025 from the S-NPP FIRMS files; an example exposure
+from the peat map with invented values per hectare; results go to
+`docs/validation-v0.4.md` as they are, labelled "example values, not real
+losses".
 
-## Yang diserahkan ke pembangun
+## Left to the builder
 
-- Bentuk tepat CSV exposure dan vulnerability, selama kolomnya seperti di atas.
-- Pilihan generator Beta dan Normal selama deterministik dan lewat `libm`.
-- Periode ulang bawaan (usul: 2, 5, 10, 14, 20, 50, 100, 200, 250).
-- Toleransi tes pemadatan, ditetapkan dari data sintetis.
+- The exact form of the exposure and vulnerability CSV files, as long as the
+  columns are as above.
+- The Beta and Normal generators, as long as they are deterministic and use
+  `libm`.
+- Default return periods (suggestion: 2, 5, 10, 14, 20, 50, 100, 200, 250).
+- The tolerance of the condensing test, set from synthetic data.
 
-## Keputusan saya sendiri (koreksi bila perlu)
+## My own decisions (correct if needed)
 
-- Intensitas api biner (1 di jejak hotspot), karena katalog tidak menyimpan
-  intensitas per sel; kurva kerusakan demo jadi satu nilai per kelas.
-- Kelas demo: gambut dan bukan gambut.
-- `M = 200`, `ρ = 1`, `Y = 100.000`, bootstrap 95%: bawaan yang bisa diubah.
-- Pemadatan kejadian kecil dengan Normal adalah pendekatan; kesalahannya diukur di
-  tes dan ditulis di laporan, tidak diabaikan.
+- Fire intensity is binary (1 inside the hotspot footprint), because the catalog
+  keeps no intensity per cell; the demo damage curve is then one value per class.
+- Demo classes: peat and not peat.
+- `M = 200`, `ρ = 1`, `Y = 100,000`, 95% bootstrap: defaults that can be changed.
+- Condensing small events with a Normal is an approximation; its error is
+  measured in the tests and written in the report, not ignored.

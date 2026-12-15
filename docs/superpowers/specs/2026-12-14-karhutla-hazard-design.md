@@ -1,81 +1,81 @@
-# karhutla fase B (v0.2): hazard empiris mingguan
+# karhutla phase B (v0.2): weekly empirical hazard
 
-Tanggal: 14 Desember 2026. Pengguna meminta ketiga tahap dikerjakan berurutan
-tanpa menunggu persetujuan per tahap; dokumen ini mencatat keputusan yang
-dipakai.
+Date: 14 December 2026. The user asked for all three stages to be done in
+sequence without waiting for approval per stage; this document records the
+decisions used.
 
-## Pertanyaan yang dijawab
+## Question answered
 
-Untuk tiap sel 0,1° (sekitar 11 km) di Indonesia: berapa peluang ada minimal
-satu deteksi hotspot vegetasi pada minggu depan? Peluang ini tentang
-**deteksi satelit**, bukan luas terbakar.
+For each 0.1° cell (about 11 km) in Indonesia: what is the probability of at
+least one vegetation hotspot detection next week? This probability is about
+**satellite detections**, not burned area.
 
-## Tahapan
+## Stages
 
-| Tahap | Tambahan fitur | Data | Akun |
+| Stage | Added features | Data | Account |
 | --- | --- | --- | --- |
-| 1 | riwayat hotspot, gambut | FIRMS S-NPP 2012–2025, Peat-ML | tidak |
-| 2 | anomali curah hujan | curah hujan terbuka (CHIRPS v2.0 lewat IRI Data Library; server CHC v3.0 terlalu lambat) | tidak |
-| 3 | suhu, kelembapan, angin | ERA5 di bucket publik ARCO-ERA5 | tidak |
+| 1 | hotspot history, peat | FIRMS S-NPP 2012–2025, Peat-ML | no |
+| 2 | rainfall anomaly | open rainfall (CHIRPS v2.0 via IRI Data Library; the CHC v3.0 server is too slow) | no |
+| 3 | temperature, humidity, wind | ERA5 in the public ARCO-ERA5 bucket | no |
 
-Tiap tahap dibandingkan dengan tahap sebelumnya dan dengan klimatologi.
+Each stage is compared with the previous stage and with climatology.
 
-## Keputusan
+## Decisions
 
-- **Sensor:** S-NPP saja. NOAA-20 baru ada sejak 2018; mencampurnya membuat
-  angka deteksi antar tahun tidak sebanding.
-- **Penyaringan:** sama dengan fase A (buang sumber statis dan keyakinan rendah).
-- **Minggu:** hari ke-1..7 sebuah tahun adalah minggu 0, dan seterusnya; sisa
-  hari digabung ke minggu 51.
-- **Domain:** sel dengan minimal satu deteksi pada 2012–2018. Deteksi uji di
-  luar domain dilaporkan jumlahnya.
-- **Waktu:** prediksi minggu t hanya memakai data sampai akhir minggu t−1.
-  Klimatologi tahun Y hanya memakai tahun sebelum Y.
-- **Pembagian:** latih 2015–2018 untuk memilih pengaturan, validasi 2019–2021,
-  lalu latih ulang 2015–2021 dan uji 2022–2025.
-- **Pembanding:** klimatologi per sel per minggu dengan jendela minggu dan
-  penyusutan. Parameternya juga dipilih pada validasi, supaya pembandingnya
-  tidak lemah.
-- **Model:** regresi logistik (Newton/IRLS, ridge kecil) dalam Rust murni, tanpa
-  dependensi aljabar linear.
-- **Ukuran:** Brier score, Brier skill score terhadap klimatologi, log loss,
-  tabel reliabilitas, per tahun uji. Selang 95% dari bootstrap blok 4 minggu
-  dengan seed eksplisit.
-- **Determinisme:** keluaran identik byte pada jumlah thread berapa pun.
+- **Sensor:** S-NPP only. NOAA-20 has only existed since 2018; mixing it makes
+  detection counts between years not comparable.
+- **Filtering:** same as phase A (drop static sources and low confidence).
+- **Week:** days 1..7 of a year are week 0, and so on; the remaining
+  days are merged into week 51.
+- **Domain:** cells with at least one detection in 2012–2018. The number of test
+  detections outside the domain is reported.
+- **Time:** the prediction for week t uses only data up to the end of week t−1.
+  The climatology for year Y uses only years before Y.
+- **Split:** train 2015–2018 to choose settings, validate 2019–2021,
+  then retrain 2015–2021 and test 2022–2025.
+- **Comparison:** climatology per cell per week with a week window and
+  shrinkage. Its parameters are also chosen on validation, so that the comparison
+  is not weak.
+- **Model:** logistic regression (Newton/IRLS, small ridge) in pure Rust, with no
+  linear algebra dependency.
+- **Metrics:** Brier score, Brier skill score against climatology, log loss,
+  reliability table, per test year. 95% interval from a 4-week block bootstrap
+  with an explicit seed.
+- **Determinism:** output is byte-identical at any number of threads.
 
-## Pendekatan yang dipertimbangkan
+## Approaches considered
 
-| Pendekatan | Untung | Rugi |
+| Approach | Pros | Cons |
 | --- | --- | --- |
-| Regresi logistik (dipilih) | kecil, deterministik, mudah diperiksa | hubungan antar fitur sederhana |
-| Gradient boosting | biasanya lebih akurat | perlu pustaka besar atau implementasi sendiri |
-| Klimatologi yang diperhalus saja | paling sederhana | tidak bisa bereaksi pada tahun kering |
+| Logistic regression (chosen) | small, deterministic, easy to inspect | simple relations between features |
+| Gradient boosting | usually more accurate | needs a large library or own implementation |
+| Smoothed climatology only | simplest | cannot react in a dry year |
 
-## Bentuk kode
+## Code shape
 
-- Crate baru `karhutla-hazard`: panel sel × minggu, klimatologi, fitur,
-  regresi logistik, metrik. Tanpa I/O berkas.
-- CLI: `karhutla hazard backtest` (report.json, report.md) dan
+- New crate `karhutla-hazard`: cell × week panel, climatology, features,
+  logistic regression, metrics. No file I/O.
+- CLI: `karhutla hazard backtest` (report.json, report.md) and
   `karhutla hazard predict --date YYYY-MM-DD` (hazard.csv).
 
-## Kriteria selesai
+## Done criteria
 
-Brier skill score tiap tahap dilaporkan pada 2022–2025, termasuk bila hasilnya
-tidak mengalahkan klimatologi. Tahun uji dipakai ulang oleh tiap tahap, jadi
-selisih kecil antar tahap tidak dibaca sebagai perbaikan yang pasti.
+The Brier skill score of each stage is reported on 2022–2025, including when the
+result does not beat climatology. The test years are reused by each stage, so
+small differences between stages are not read as certain improvements.
 
-## Batasan
+## Limitations
 
-- Berkas FIRMS standar terbit terlambat beberapa bulan; pemakaian operasional
-  perlu data NRT, yang belum diuji.
-- Awan dan asap membuat deteksi terlewat, jadi "tidak ada hotspot" bukan
-  bukti tidak ada api.
+- Standard FIRMS files are published several months late; operational use
+  needs NRT data, which has not been tested.
+- Clouds and smoke cause missed detections, so "no hotspot" is not
+  evidence of no fire.
 
-## Perubahan setelah peninjauan (2026-12-14)
+## Changes after review (2026-12-14)
 
-- Deret >= 4 hari tanpa deteksi sama sekali dianggap data hilang (S-NPP mati
-  26 Juli - 11 Agustus 2022). Minggu yang sebagian besar hilang tidak dipakai
-  untuk fit, skor, maupun klimatologi.
-- Backtest menolak data dengan celah > 20 hari; predict menolak data yang tidak
-  mencakup minggu sebelumnya, atau filter/sel/riwayat/berkas bulanan yang beda.
-- Sel tanpa data hujan/cuaca memakai rata-rata sel lain.
+- A run of >= 4 days with no detections at all is treated as missing data (S-NPP was down
+  26 July - 11 August 2022). Weeks that are mostly missing are not used
+  for fitting, scoring, or climatology.
+- Backtest rejects data with a gap > 20 days; predict rejects data that does not
+  cover the previous week, or whose filter/cells/history/monthly files differ.
+- Cells without rainfall/weather data use the average of other cells.

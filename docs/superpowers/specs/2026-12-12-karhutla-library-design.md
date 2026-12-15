@@ -1,117 +1,117 @@
-# Desain: library Rust untuk analisis kebakaran hutan dan lahan
+# Design: Rust library for forest and land fire analysis
 
-Tanggal: 2026-12-12. Status: draf, menunggu persetujuan. Nama kerja: `karhutla` (usulan; nama ini belum terpakai di crates.io saat dicek).
+Date: 2026-12-12. Status: draft, awaiting approval. Working name: `karhutla` (proposed; this name was not yet taken on crates.io when checked).
 
-Tanda **[usulan]** berarti keputusan saya yang belum Anda bahas. Silakan koreksi.
+The mark **[proposal]** means a decision of mine that you have not yet discussed. Please correct it.
 
-## 1. Tujuan
+## 1. Goals
 
-Library open-source, pure Rust, untuk peneliti dan modeler. Ia mengisi kemampuan yang sudah ada di Python tetapi belum ada di Rust, dan diuji dengan data terbuka untuk kebakaran hutan dan lahan Indonesia.
+An open-source, pure Rust library for researchers and modelers. It fills capabilities that already exist in Python but not yet in Rust, and it is tested with open data for Indonesian forest and land fires.
 
-Sudah Anda putuskan:
+Already decided by you:
 
-- Hasil identik di CPU. Mesin kerja: Apple M5 (10 core CPU, 10 core GPU, RAM 16 GB).
-- Mengisi celah Python ke Rust.
-- Diuji dengan data open-source untuk Indonesia.
-- Ketiga fase dikerjakan: A, B, C.
+- Identical results on CPU. Working machine: Apple M5 (10 CPU cores, 10 GPU cores, 16 GB RAM).
+- Fill the Python-to-Rust gap.
+- Test with open-source data for Indonesia.
+- All three phases are done: A, B, C.
 
-### Sukses v0.1
+### Success for v0.1
 
-Seorang peneliti dapat menjalankan satu perintah atau beberapa baris Rust: CSV hotspot FIRMS masuk, katalog kejadian api keluar, beserta laporan kecocokan dengan data pembanding. Menjalankan ulang dengan input dan konfigurasi yang sama menghasilkan file yang sama byte demi byte.
+A researcher can run one command or a few lines of Rust: a FIRMS hotspot CSV goes in, a fire event catalog comes out, together with a report of agreement with comparison data. Running again with the same input and configuration produces the same files byte for byte.
 
-### Bukan tujuan v0.1
+### Not goals of v0.1
 
-- Simulasi penyebaran api (fase C).
-- Peta hazard atau prediksi (fase B).
-- Loss engine (ELT, YLT, OEP/AEP): belum masuk A, B, atau C; dibahas lagi setelah C.
-- GPU, binding Python, antarmuka grafis, pemantauan near-real-time.
+- Fire spread simulation (phase C).
+- Hazard maps or prediction (phase B).
+- Loss engine (ELT, YLT, OEP/AEP): not yet part of A, B, or C; to be discussed again after C.
+- GPU, Python bindings, graphical interface, near-real-time monitoring.
 
-### Anti-tujuan
+### Anti-goals
 
-- Menyebut luas jejak hotspot sebagai "luas terbakar".
-- Parameter yang disetel pada data yang sama dengan data uji.
-- Menyalin kode berlisensi GPL ke library permisif.
+- Calling the area of the hotspot footprint the "burned area".
+- Parameters tuned on the same data as the test data.
+- Copying GPL-licensed code into a permissive library.
 
-## 2. Urutan fase
+## 2. Order of phases
 
-| Fase | Isi | Selesai bila |
+| Phase | Content | Done when |
 | --- | --- | --- |
-| A (v0.1) | Pelacakan kejadian api dari hotspot | Katalog dan laporan validasi Indonesia dapat direproduksi |
-| B (v0.2) | Hazard empiris: peluang kejadian per sel per minggu | Mengalahkan baseline klimatologi pada tahun uji (Brier score) |
-| C (v0.3) | Penyebaran fisik: Rothermel dan minimum travel time | Persamaan cocok dengan tabel acuan; keterbatasan gambut terdokumentasi |
+| A (v0.1) | Fire event tracking from hotspots | The Indonesian catalog and validation report can be reproduced |
+| B (v0.2) | Empirical hazard: probability of occurrence per cell per week | Beats the climatology baseline in the test year (Brier score) |
+| C (v0.3) | Physical spread: Rothermel and minimum travel time | Equations match the reference table; peat limitations documented |
 
-Tiap fase punya dokumen desain dan rencana sendiri. Dokumen ini merinci A. B dan C hanya garis besar.
+Each phase has its own design document and plan. This document details A. B and C are only outlined.
 
-## 3. Pendekatan untuk fase A
+## 3. Approach for phase A
 
-| Pendekatan | Cara kerja | Untung | Rugi |
+| Approach | How it works | Pros | Cons |
 | --- | --- | --- | --- |
-| 1. Komponen terhubung ruang-waktu | Dua deteksi terhubung bila jaraknya ≤ r dan selisih waktunya ≤ τ; kejadian = komponen terhubung | Sederhana, tidak bergantung urutan, mudah dibuat deterministik, dua parameter | Di musim asap, rantai deteksi bisa menyatukan kebakaran yang berbeda |
-| 2. ST-DBSCAN | Sama, ditambah syarat kepadatan | Membuang deteksi terpencil | Titik tepi bergantung urutan kecuali diberi aturan; parameter lebih banyak |
-| 3. Perimeter tumbuh bertahap (gaya FEDS) | Perimeter tiap kejadian diperbarui per lintasan satelit | Informasi bentuk dan pertumbuhan lebih kaya | Jauh lebih rumit; sulit divalidasi tanpa perimeter harian |
+| 1. Space-time connected components | Two detections are connected if their distance is ≤ r and their time difference is ≤ τ; event = connected component | Simple, independent of order, easy to make deterministic, two parameters | In smoke season, chains of detections can merge different fires |
+| 2. ST-DBSCAN | Same, plus a density condition | Removes isolated detections | Edge points depend on order unless given a rule; more parameters |
+| 3. Incrementally growing perimeter (FEDS style) | The perimeter of each event is updated per satellite pass | Richer information on shape and growth | Much more complex; hard to validate without daily perimeters |
 
-**[usulan]** Pakai pendekatan 1, di balik trait `Linker` supaya 2 bisa ditambahkan bila penyatuan berantai terbukti parah. Laporan validasi wajib mengukur penyatuan berantai itu (ukuran kejadian terbesar, kepekaan terhadap r dan τ).
+**[proposal]** Use approach 1, behind a `Linker` trait so that 2 can be added if chain merging proves severe. The validation report must measure that chain merging (size of the largest event, sensitivity to r and τ).
 
-## 4. Susunan workspace
+## 4. Workspace layout
 
-Satu Cargo workspace. Crate dibuat saat fasenya tiba, tidak ada crate kosong.
+One Cargo workspace. Crates are created when their phase arrives; there are no empty crates.
 
-| Crate | Isi | Bergantung pada |
+| Crate | Content | Depends on |
 | --- | --- | --- |
-| `karhutla-core` | Tipe deteksi dan kejadian, waktu UTC, geometri, utilitas determinisme. Tanpa I/O file | tidak ada crate internal |
-| `karhutla-io` | Baca CSV FIRMS dan GeoTIFF; tulis CSV dan GeoJSON | core |
-| `karhutla-events` | Penyaringan, penautan, pelacakan, metrik kejadian | core |
-| `karhutla-validate` | Rasterisasi jejak dan metrik pembanding | core, io, events |
-| `karhutla-cli` | Perintah `events` dan `validate` | semua di atas |
+| `karhutla-core` | Detection and event types, UTC time, geometry, determinism utilities. No file I/O | no internal crate |
+| `karhutla-io` | Read FIRMS CSV and GeoTIFF; write CSV and GeoJSON | core |
+| `karhutla-events` | Filtering, linking, tracking, event metrics | core |
+| `karhutla-validate` | Footprint rasterization and comparison metrics | core, io, events |
+| `karhutla-cli` | `events` and `validate` commands | all of the above |
 
-Fase B menambah `karhutla-hazard`, fase C menambah `karhutla-spread`.
+Phase B adds `karhutla-hazard`, phase C adds `karhutla-spread`.
 
-Lisensi **[usulan]**: MIT OR Apache-2.0. Tiap dependensi dicek lisensinya sebelum dipakai; `cffdrs` (GPL-2.0) tidak dipakai.
+License **[proposal]**: MIT OR Apache-2.0. The license of every dependency is checked before use; `cffdrs` (GPL-2.0) is not used.
 
-## 5. Perilaku fase A
+## 5. Behavior of phase A
 
-### Masukan
+### Input
 
-CSV FIRMS VIIRS 375 m (S-NPP, NOAA-20, NOAA-21): `latitude, longitude, scan, track, acq_date, acq_time, satellite, confidence, frp, daynight`, dan `type` bila ada (data arsip). MODIS **[usulan]** menyusul, bukan v0.1.
+FIRMS VIIRS 375 m CSV (S-NPP, NOAA-20, NOAA-21): `latitude, longitude, scan, track, acq_date, acq_time, satellite, confidence, frp, daynight`, and `type` if present (archive data). MODIS **[proposal]** follows later, not v0.1.
 
-**[usulan]** Kalibrasi dan uji memakai satelit yang sama, S-NPP dan NOAA-20, data standar (bukan near-real-time). NOAA-21 tidak dipakai karena arsipnya diduga baru mulai 2024. Ketersediaan NOAA-20 untuk 2019 dicek lewat `data_availability` FIRMS; bila tidak lengkap, kedua tahun memakai S-NPP saja.
+**[proposal]** Calibration and testing use the same satellites, S-NPP and NOAA-20, standard data (not near-real-time). NOAA-21 is not used because its archive is believed to have only started in 2024. The availability of NOAA-20 for 2019 is checked through FIRMS `data_availability`; if it is incomplete, both years use S-NPP only.
 
-Unduhan FIRMS dan MAP_KEY diurus pengguna; library membaca file lokal. Data tidak disimpan di repo.
+FIRMS downloads and the MAP_KEY are handled by the user; the library reads local files. Data is not stored in the repo.
 
-Baris rusak menghasilkan error dengan nomor baris. Kolom wajib yang hilang menghentikan proses.
+A corrupt row produces an error with the line number. A missing required column stops the process.
 
-### Penyaringan **[usulan]**
+### Filtering **[proposal]**
 
-- Kolom `type` hanya ada pada data arsip berkualitas standar, dan mungkin tidak ada untuk semua satelit. Penyaringan dilakukan per baris: ambil `type = 0` bila ada.
-- Untuk baris tanpa `type`, pakai masker sumber statis yang dibentuk dari lokasi S-NPP ber-`type` 1–3 (radius 500 m). Manifest mencatat cara yang dipakai per satelit.
-- Periksa file asli dulu sebelum mengunci aturan ini.
-- Buang `confidence = l`, bisa diubah lewat konfigurasi.
-- Jumlah baris yang dibuang per alasan dicatat di manifest.
+- The `type` column exists only in standard-quality archive data, and may not exist for all satellites. Filtering is done per row: take `type = 0` if present.
+- For rows without `type`, use a static source mask built from S-NPP locations with `type` 1–3 (radius 500 m). The manifest records the method used per satellite.
+- Check the actual file first before locking this rule.
+- Drop `confidence = l`, changeable through configuration.
+- The number of rows dropped per reason is recorded in the manifest.
 
-### Penautan
+### Linking
 
-- Jarak: jarak lurus 3D antara posisi pada bola, fungsi trigonometri dari `libm`.
-- Default awal r = 1 km dan τ = 5 hari. Ini titik mulai untuk kalibrasi, bukan nilai yang sudah terbukti.
-- Pencarian tetangga memakai indeks grid; tepi dihitung paralel (`rayon`), penggabungan memakai union-find.
+- Distance: straight-line 3D distance between positions on a sphere, trigonometric functions from `libm`.
+- Initial defaults r = 1 km and τ = 5 days. This is a starting point for calibration, not a proven value.
+- Neighbor search uses a grid index; edges are computed in parallel (`rayon`), merging uses union-find.
 
-### Keluaran
+### Output
 
-Per kejadian: ID, waktu pertama dan terakhir, jumlah deteksi, centroid, bounding box, luas jejak deteksi (gabungan jejak piksel dari `scan` × `track` pada grid 375 m sama-luas), FRP total dan maksimum, pergeseran centroid harian (arah gerak semu), dan persen jejak di atas gambut serta per kelas tutupan lahan bila rasternya diberikan.
+Per event: ID, first and last time, number of detections, centroid, bounding box, detection footprint area (union of pixel footprints from `scan` × `track` on an equal-area 375 m grid), total and maximum FRP, daily centroid shift (apparent direction of movement), and percent of footprint over peat and per land cover class if the rasters are provided.
 
-File: `events.csv`, `detections.csv` (deteksi beserta ID kejadian), `events.geojson`, `manifest.json` (versi, konfigurasi, hash input, jumlah yang dibuang).
+Files: `events.csv`, `detections.csv` (detections with their event ID), `events.geojson`, `manifest.json` (version, configuration, input hash, number dropped).
 
-### Determinisme
+### Determinism
 
-- Deteksi diurutkan dengan urutan total (waktu, lintang, bujur, satelit, kolom sisanya) sebelum diproses.
-- ID kejadian diturunkan dari deteksi pertamanya.
-- Penjumlahan float berurutan tetap; tidak ada iterasi `HashMap` yang memengaruhi keluaran.
-- Diuji: 1 thread dan banyak thread, serta urutan baris input diacak, menghasilkan byte yang sama.
-- Target wajib: macOS aarch64. **[usulan]** Linux x86_64 juga diuji di CI dan diharapkan sama.
-- Fase A tidak memerlukan bilangan acak. Bila fase B memerlukannya, RNG diturunkan dari seed eksplisit.
+- Detections are sorted with a total order (time, latitude, longitude, satellite, remaining columns) before processing.
+- The event ID is derived from its first detection.
+- Float summation is in a fixed order; no `HashMap` iteration affects the output.
+- Tested: 1 thread and many threads, and shuffled input row order, produce the same bytes.
+- Required target: macOS aarch64. **[proposal]** Linux x86_64 is also tested in CI and expected to be the same.
+- Phase A does not need random numbers. If phase B needs them, the RNG is derived from an explicit seed.
 
 ### API
 
-Fungsi murni: data dan konfigurasi masuk, hasil keluar. Error memakai enum `thiserror` per crate, tanpa panic untuk data pengguna.
+Pure functions: data and configuration in, result out. Errors use a `thiserror` enum per crate, with no panics for user data.
 
 ```rust
 let detections = io::read_firms(path)?;
@@ -119,67 +119,67 @@ let (kept, report) = events::filter(detections, &cfg.filter);
 let catalog = events::track(&kept, &SpaceTimeLinker::new(cfg.link));
 ```
 
-## 6. Validasi
+## 6. Validation
 
-Ada satu jebakan: luas jejak gabungan tidak berubah oleh cara pengelompokan. Jadi perbandingan luas menguji data dan penyaringan, bukan pelacaknya. Karena itu ada tiga lapis.
+There is one trap: the union footprint area does not change with the way of grouping. So the area comparison tests the data and the filtering, not the tracker. Because of this there are three layers.
 
-| Lapis | Menguji | Pembanding | Metrik |
+| Layer | Tests | Comparison | Metric |
 | --- | --- | --- | --- |
-| 1. Sintetis | Kebenaran pelacak | Skenario buatan dengan jawaban pasti | Harus tepat |
-| 2. Segmentasi | Pengelompokan kejadian | Kejadian yang diturunkan dari tanggal bakar MCD64A1 (dengan `firedpy` sebagai referensi metode) | Rasio pecah dan gabung, kecocokan berpasangan, selisih tanggal mulai |
-| 3. Spasial | Jejak deteksi terhadap bekas terbakar | Peta tahunan Sentinel-2 2019–2024 (Zenodo 19104282); titik acuan Gaveau 2019 (Zenodo 4551243) | Omisi, komisi, Dice, bias luas; dipisah gambut dan non-gambut serta per kelas ukuran |
+| 1. Synthetic | Correctness of the tracker | Artificial scenarios with exact answers | Must be exact |
+| 2. Segmentation | Event grouping | Events derived from MCD64A1 burn dates (with `firedpy` as the method reference) | Split and merge ratios, pairwise agreement, start date difference |
+| 3. Spatial | Detection footprint against burn scars | Annual Sentinel-2 map 2019–2024 (Zenodo 19104282); Gaveau 2019 reference points (Zenodo 4551243) | Omission, commission, Dice, area bias; separated into peat and non-peat and per size class |
 
-Catatan jujur:
+Honest notes:
 
-- MCD64A1 sebagian memakai deteksi api aktif MODIS, jadi tidak sepenuhnya independen. Ia juga bukan kebenaran mutlak.
-- Peta Sentinel-2 bersifat tahunan, jadi tidak menguji waktu.
-- SiPongi berasal dari satelit yang sama, jadi hanya untuk cek silang.
+- MCD64A1 partly uses MODIS active fire detections, so it is not fully independent. It is also not absolute truth.
+- The Sentinel-2 map is annual, so it does not test timing.
+- SiPongi comes from the same satellites, so it is only for cross-checking.
 
-### Rincian pembanding **[usulan]**
+### Comparison details **[proposal]**
 
-- **Kejadian referensi:** `firedpy` dengan parameter bawaannya atas MCD64A1; kepekaannya terhadap parameter ikut dilaporkan. MCD64A1 diambil dalam bentuk GeoTIFF (distribusi University of Maryland atau ekspor Earth Engine), bukan HDF4.
-- **Pencocokan:** deteksi cocok dengan piksel terbakar bila berjarak ≤ 1 km dan selisih tanggalnya ≤ 3 hari. Deteksi yang tidak cocok tidak masuk metrik segmentasi, tetapi jumlahnya dilaporkan.
-- **Tujuan kalibrasi:** maksimalkan F1 berpasangan (apakah dua deteksi berada dalam kejadian yang sama) pada 2019. Rasio pecah dan gabung dilaporkan terpisah. ST-DBSCAN ditambahkan bila rasio gabung tetap buruk di seluruh rentang r dan τ.
-- **Titik Gaveau:** hanya cek silang titik pada 2019, tahun kalibrasi. Bukan estimasi luas atau akurasi berbasis desain sampel.
-- **Gambut:** Peat-ML, dikonversi sekali ke GeoTIFF dengan langkah yang terdokumentasi. Resolusinya kasar (sekitar 10 km), jadi pemisahan gambut hanya perkiraan. Peta nasional yang lebih halus dipakai bila lisensinya jelas.
-- **Tutupan lahan:** ESA WorldCover 2020.
+- **Reference events:** `firedpy` with its default parameters on MCD64A1; its sensitivity to parameters is also reported. MCD64A1 is taken as GeoTIFF (University of Maryland distribution or Earth Engine export), not HDF4.
+- **Matching:** a detection matches a burned pixel if it is ≤ 1 km away and its date difference is ≤ 3 days. Unmatched detections do not enter the segmentation metrics, but their number is reported.
+- **Calibration objective:** maximize pairwise F1 (whether two detections are in the same event) on 2019. The split and merge ratios are reported separately. ST-DBSCAN is added if the merge ratio stays bad across the whole range of r and τ.
+- **Gaveau points:** only a cross-check of points in 2019, the calibration year. Not an area estimate or a sample-design-based accuracy.
+- **Peat:** Peat-ML, converted once to GeoTIFF with a documented step. Its resolution is coarse (about 10 km), so the peat separation is only approximate. A finer national map is used if its license is clear.
+- **Land cover:** ESA WorldCover 2020.
 
-**[usulan]** Wilayah studi: Kalimantan Tengah dan Sumatra Selatan. Kalibrasi r dan τ pada 2019, uji pada 2023 tanpa menyetel ulang.
+**[proposal]** Study regions: Central Kalimantan and South Sumatra. Calibrate r and τ on 2019, test on 2023 without re-tuning.
 
-v0.1 tidak menjanjikan angka akurasi. Ia menjanjikan angka yang dilaporkan jujur dan dapat diulang. Baseline pembanding: tiap deteksi sebagai kejadian sendiri, dan pengelompokan per hari tanpa memandang tanggal lain.
+v0.1 does not promise accuracy figures. It promises figures that are reported honestly and can be repeated. Comparison baselines: each detection as its own event, and per-day grouping regardless of other dates.
 
-## 7. Pengujian dan performa
+## 7. Testing and performance
 
-- Unit test dan property test (invarian urutan input, jumlah deteksi kekal, ID stabil).
-- Fixture kecil di repo berupa data sintetis.
-- Benchmark `criterion` untuk penautan: deteksi per detik dan skala terhadap jumlah thread. Catat baseline dulu, baru optimasi; tidak ada target angka sebelum diukur.
-- CI: `fmt`, `clippy`, test di macOS dan Linux.
+- Unit tests and property tests (invariance to input order, detection count conserved, stable IDs).
+- Small fixtures in the repo in the form of synthetic data.
+- `criterion` benchmarks for linking: detections per second and scaling against thread count. Record the baseline first, then optimize; no numeric target before it is measured.
+- CI: `fmt`, `clippy`, tests on macOS and Linux.
 
-## 8. Garis besar fase B dan C
+## 8. Outline of phases B and C
 
-**B.** Katalog A ditambah ERA5-Land, indeks cuaca api (memakai crate yang sudah ada bila lisensi dan akurasinya lolos), peta gambut (Peat-ML) dan tutupan lahan. Keluaran: peluang kejadian per sel per minggu. Model pertama sederhana (regresi logistik), dibandingkan dengan klimatologi.
+**B.** The A catalog plus ERA5-Land, fire weather index (using an existing crate if its license and accuracy pass), peat map (Peat-ML) and land cover. Output: probability of occurrence per cell per week. The first model is simple (logistic regression), compared with climatology.
 
-**C.** Rothermel untuk api permukaan dan minimum travel time, dengan ensemble ber-seed. Untuk Indonesia hanya berlaku di lahan non-gambut; api gambut membara tidak dimodelkan. Perimeter sub-harian Indonesia belum ditemukan, jadi validasi utamanya terhadap persamaan acuan (Andrews 2018). Proyek `firespread` dievaluasi ulang saat itu: berkontribusi atau membuat sendiri.
+**C.** Rothermel for surface fire and minimum travel time, with a seeded ensemble. For Indonesia it applies only on non-peat land; smoldering peat fire is not modeled. Sub-daily perimeters for Indonesia have not been found, so the main validation is against the reference equations (Andrews 2018). The `firespread` project is re-evaluated at that time: contribute or build our own.
 
-## 9. Risiko
+## 9. Risks
 
-- Awan dan asap membuat deteksi terlewat; api gambut membara bisa tidak terdeteksi.
-- Penyatuan berantai pada musim asap berat.
-- Akses dan format data pembanding belum diperiksa isinya; rencana harus memeriksanya lebih dulu.
-- Toolchain Rust belum terpasang di mesin kerja; folder proyek belum menjadi repository git. Keduanya disiapkan di awal rencana.
+- Clouds and smoke cause missed detections; smoldering peat fire may go undetected.
+- Chain merging in heavy smoke season.
+- The access to and format of the comparison data have not had their contents checked; the plan must check them first.
+- The Rust toolchain is not yet installed on the working machine; the project folder is not yet a git repository. Both are prepared at the start of the plan.
 
-## 10. Akses data
+## 10. Data access
 
-FIRMS memerlukan MAP_KEY atau permintaan unduhan arsip, dan MCD64A1 memerlukan akun Earthdata atau Earth Engine. Akun dibuat dan dipegang pengguna; kunci disimpan di variabel lingkungan, tidak di repo. Peta Zenodo bisa diunduh tanpa akun.
+FIRMS needs a MAP_KEY or an archive download request, and MCD64A1 needs an Earthdata or Earth Engine account. Accounts are created and held by the user; keys are stored in environment variables, not in the repo. The Zenodo maps can be downloaded without an account.
 
-## 11. Diserahkan ke pembangun
+## 11. Left to the builder
 
-Struktur modul di dalam crate, pilihan crate untuk CSV, GeoTIFF, GeoJSON, dan CLI, bentuk indeks spasial, serta skema kolom persisnya.
+The module structure inside crates, the choice of crates for CSV, GeoTIFF, GeoJSON, and the CLI, the form of the spatial index, and the exact column schema.
 
-## Sumber
+## Sources
 
 - FIRMS: https://firms.modaps.eosdis.nasa.gov/api/map_key/
-- Peta bekas terbakar Indonesia: https://zenodo.org/records/19104282
+- Indonesian burn scar map: https://zenodo.org/records/19104282
 - Gaveau 2019: https://zenodo.org/records/4551243
 - MCD64A1: https://developers.google.com/earth-engine/datasets/catalog/MODIS_061_MCD64A1
 - Peat-ML: https://zenodo.org/records/5794336
