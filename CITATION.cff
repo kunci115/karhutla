@@ -5,8 +5,8 @@ type: software
 authors:
   - family-names: Alfian
     given-names: Rino
-version: 0.7.0
-date-released: 2026-12-15
+version: 0.8.0
+date-released: 2026-12-16
 license: MIT
 repository-code: "https://github.com/kunci115/karhutla"
 url: "https://kunci115.github.io/karhutla/"

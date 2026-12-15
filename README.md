@@ -6,7 +6,7 @@
   <a href="https://github.com/kunci115/karhutla/actions/workflows/ci.yml"><img src="https://github.com/kunci115/karhutla/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <img src="https://img.shields.io/badge/rust-stable-orange" alt="Rust stable">
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT">
-  <img src="https://img.shields.io/badge/status-v0.7-yellow" alt="v0.7">
+  <img src="https://img.shields.io/badge/status-v0.8-yellow" alt="v0.8">
 </p>
 
 *Karhutla* (**ke**ba**kar**an **hut**an dan **la**han) is the Indonesian term for
@@ -66,7 +66,7 @@ flowchart LR
 ## Install
 
 ```sh
-cargo install karhutla-cli        # from crates.io, version 0.7.0 (main has more: --peat and --since in reports, GeoParquet, NOAA-20)
+cargo install karhutla-cli        # from crates.io, version 0.8.0
 cargo install --git https://github.com/kunci115/karhutla karhutla-cli   # the newest code
 ```
 
@@ -306,7 +306,7 @@ memory; an event that leaves that band and comes back is split.
 - [x] **Loss:** loss engine for catastrophe risk (v0.4)
 - [x] **Area report, WebAssembly and a browser demo** with a map, online hotspot
   data, Indonesian wording, days without data, reports per feature (v0.5)
-- [x] **Published on crates.io**, version 0.7.0 (all ten crates)
+- [x] **Published on crates.io**, version 0.8.0 (all ten crates)
 - [x] **Release binaries** for macOS, Linux and Windows: a workflow builds and
   checks them, and attaches them to the next tagged release
 - [x] **A forward test on 2026** (to 2 November, when S-NPP's feed ended):
