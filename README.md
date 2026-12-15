@@ -57,7 +57,8 @@ flowchart LR
 ## Install
 
 ```sh
-cargo install --git https://github.com/kunci115/karhutla karhutla-cli
+cargo install karhutla-cli        # from crates.io, version 0.5.0
+cargo install --git https://github.com/kunci115/karhutla karhutla-cli   # the newest code
 ```
 
 ## Use
@@ -262,7 +263,9 @@ memory; an event that leaves that band and comes back is split.
 - [x] **Loss:** loss engine for catastrophe risk (v0.4)
 - [x] **Area report, WebAssembly and a browser demo** with a map, online hotspot
   data, Indonesian wording, days without data, reports per feature (v0.5)
-- [x] **Published on crates.io**, version 0.5.0
+- [x] **Published on crates.io**, version 0.5.0 (all ten crates)
+- [x] **Release binaries** for macOS, Linux and Windows: a workflow builds and
+  checks them, and attaches them to the next tagged release
 - [x] **A forward test on 2026** (to 2 November, when S-NPP's feed ended):
   skill 0.19 against climatology, see [docs/validation-2026.md](docs/validation-2026.md)
 - [x] **The current season in the demo:** 2026 up to 2 November, marked as
@@ -274,7 +277,6 @@ memory; an event that leaves that band and comes back is split.
   licence that allows redistribution)
 - [ ] **Burned area and peat per polygon** from MCD64A1 and a peat map
 - [ ] **npm package and a Python wheel** over the same report
-- [ ] **Release binaries** for people without Rust
 - [ ] **An MCP server** (`karhutla mcp`) so an agent can ask for an area report
 - [ ] **A parametric-trigger test** against MCD64A1 burned area, and a short
   citable paper

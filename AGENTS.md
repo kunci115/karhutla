@@ -15,8 +15,11 @@ NASA FIRMS VIIRS 375 m hotspot CSV files. License MIT.
 | The same for every polygon of a collection (portfolio screening) | `karhutla report --area fc.geojson --per-feature` |
 | The same in a browser or Node, nothing uploaded | crate `karhutla-wasm` (`AreaReportBuilder`: `addCsv`, `finish`, `cells` for a map), demo in `web/` |
 
-Install the CLI: `cargo install --git https://github.com/kunci115/karhutla karhutla-cli`.
-The crates are not on crates.io yet; depend on them by git.
+Install the CLI: `cargo install karhutla-cli` (crates.io, version 0.5.0), or
+`cargo install --git https://github.com/kunci115/karhutla karhutla-cli` for the
+newest code. Prebuilt binaries for macOS, Linux and Windows come with each
+tagged release. The library crates (`karhutla-report`, `karhutla-loss`, ...) are
+on crates.io too; main is ahead of 0.5.0 until the next release.
 
 ## Online data
 
