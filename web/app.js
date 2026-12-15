@@ -20,6 +20,13 @@ const TEXT = {
     place: "Pick a place", custom: "The box I drew", draw: "Or draw a box on the map", drawing: "Drag on the map to draw the box",
     run: "Show the hotspot record", idle: "Nothing is uploaded. Only the data around the place is downloaded.",
     advanced: "More options", west: "West", south: "South", east: "East", north: "North",
+    burnedfiles: "Compare with a burned-area map (optional)",
+    "burned-help": "One GeoTIFF file per year, in latitude and longitude (EPSG:4326), where 1 means burned and 0 means not burned. Put the year in the file name, for example burned_2019.tif; several files for one year, such as its months, are united. The file stays on your computer.",
+    "burned-how": "How to make such a file", "th-burned": "Burned, your map (ha)", "burned-year": "year",
+    errBurnedYear: (name) => `Tell me the year of ${name} (a number such as 2019), in the list under More options.`,
+    burnedHint: (ratio, n) => `Burned area comes from your map, for ${n} ${n === 1 ? "year" : "years"}. In those years the hotspots covered ${ratio} times the burned area. Both are satellite products with their own errors.`,
+    burnedOther: (name, n) => `${name}: ${n} pixels in your place have a value other than 0 and 1, and none has 1. Only the value 1 counts as burned, so this map may use other codes.`,
+    burnedNone: (name) => `${name}: no pixel in your place is marked burned.`,
     areafile: "Or an area file (GeoJSON or KML polygon)", ownfiles: "Use my own FIRMS files instead of the online data",
     margin: "Margin around the area (degrees)", legend: "Years each square was hit (a square is 375 m)", "legend-note": "Squares are counted one by one, so the most-hit square can have fewer years than the whole place. Click a square to read its count.", "f-years-hint": "A year counts if even one hotspot touched the place.",
     "square-hit": (a, b) => `This square was hit in ${a} of ${b} years`,
@@ -69,6 +76,13 @@ const TEXT = {
     place: "Pilih tempat", custom: "Kotak yang saya gambar", draw: "Atau gambar kotak di peta", drawing: "Seret di peta untuk menggambar kotak",
     run: "Tampilkan catatan titik panas", idle: "Tidak ada yang diunggah. Hanya data di sekitar tempat itu yang diunduh.",
     advanced: "Pilihan lain", west: "Barat", south: "Selatan", east: "Timur", north: "Utara",
+    burnedfiles: "Bandingkan dengan peta luas terbakar (opsional)",
+    "burned-help": "Satu file GeoTIFF per tahun, dalam lintang dan bujur (EPSG:4326), dengan 1 berarti terbakar dan 0 berarti tidak. Tulis tahunnya di nama file, misalnya burned_2019.tif; beberapa file untuk satu tahun, seperti bulan-bulannya, digabung. File tetap di komputermu.",
+    "burned-how": "Cara membuat file seperti ini", "th-burned": "Terbakar, peta Anda (ha)", "burned-year": "tahun",
+    errBurnedYear: (name) => `Beri tahu tahun untuk ${name} (angka seperti 2019), di daftar bawah Pilihan lain.`,
+    burnedHint: (ratio, n) => `Luas terbakar berasal dari peta Anda, untuk ${n} tahun. Pada tahun-tahun itu titik panas mencakup ${ratio} kali luas terbakar. Keduanya produk satelit dengan kesalahan masing-masing.`,
+    burnedOther: (name, n) => `${name}: ${n} piksel di tempat Anda bernilai selain 0 dan 1, dan tidak ada yang bernilai 1. Hanya nilai 1 yang dihitung terbakar, jadi peta ini mungkin memakai kode lain.`,
+    burnedNone: (name) => `${name}: tidak ada piksel di tempat Anda yang ditandai terbakar.`,
     areafile: "Atau file area (poligon GeoJSON atau KML)", ownfiles: "Pakai file FIRMS saya sendiri, bukan data online",
     margin: "Jarak tambahan di sekitar area (derajat)", legend: "Berapa tahun tiap petak terkena (1 petak = 375 m)", "legend-note": "Tiap petak dihitung sendiri, jadi petak terparah bisa lebih sedikit tahunnya daripada seluruh wilayah. Klik petak untuk melihat angkanya.", "f-years-hint": "Satu tahun dihitung jika ada satu titik panas saja di wilayah ini.",
     "square-hit": (a, b) => `Petak ini terkena titik panas pada ${a} dari ${b} tahun`,
@@ -124,6 +138,7 @@ let lang = (navigator.language || "en").toLowerCase().startsWith("id") ? "id" : 
 let lastJson = null;
 let lastReport = null;
 let lastCells = null;
+let lastBurnedNotes = [];
 let record = "2012 to 2026";
 // Each satellite has its own record and tiles; a report uses one of them.
 const SATELLITES = {
@@ -150,6 +165,7 @@ function applyLanguage() {
   $("lang").textContent = t().other;
   fillPlaces();
   fillSatellites();
+  listBurned();
   if ($("west").value === "") $("box-text").textContent = t()["no-box"];
   if ($("draw").getAttribute("aria-pressed") === "true") $("draw").textContent = t().drawing;
   if (lastReport) render(lastReport, lastCells);
@@ -310,6 +326,28 @@ $("area").addEventListener("change", async () => {
     const [w, s, e, n] = bounds(JSON.parse(fileArea));
     if (Number.isFinite(w)) { $("place").value = "custom"; setBox([w, s, e, n]); }
   } catch { /* the library reports a broken file when the report is made */ }
+});
+
+// ---------- burned-area maps ----------
+// Each file the person picks, with the year read from its name; they can fix it.
+let burnedMaps = [];
+const yearOf = (name) => { const m = name.match(/(?:19|20)\d{2}/); return m ? Number(m[0]) : null; };
+function listBurned() {
+  $("burned-list").replaceChildren(...burnedMaps.map((m) => {
+    const li = document.createElement("li");
+    const label = document.createElement("span");
+    label.textContent = m.file.name;
+    const year = document.createElement("input");
+    year.type = "number"; year.min = "1900"; year.max = "2200"; year.step = "1";
+    year.value = m.year ?? ""; year.setAttribute("aria-label", `${t()["burned-year"]}: ${m.file.name}`);
+    year.addEventListener("input", () => { m.year = year.value === "" ? null : Number(year.value); });
+    li.append(label, year);
+    return li;
+  }));
+}
+$("burned").addEventListener("change", () => {
+  burnedMaps = [...$("burned").files].sort((a, b) => a.name.localeCompare(b.name)).map((file) => ({ file, year: yearOf(file.name) }));
+  listBurned();
 });
 
 // ---------- data ----------
@@ -526,7 +564,14 @@ function render(r, cells) {
     [y.year], [y.detections.toLocaleString(lang), "num"], [y.events.toLocaleString(lang), "num"],
     [ha(y.footprint_ha), "num"], [pct(y.share_of_area), "num"],
     [y.days_without_data == null ? "" : y.days_without_data > 0 ? `${y.days_without_data} *` : "0", "num"],
+    ...(r.burned ? [[y.burned_ha == null ? "" : ha(y.burned_ha), "num"]] : []),
   ]));
+  $("th-burned").hidden = !r.burned;
+  const burnedText = [];
+  if (r.burned && r.burned.footprint_to_burned != null) burnedText.push(t().burnedHint(r.burned.footprint_to_burned.toLocaleString(lang, { maximumFractionDigits: 2 }), r.burned.years_with_map.length));
+  burnedText.push(...lastBurnedNotes);
+  $("burned-hint").textContent = burnedText.join(" ");
+  $("burned-hint").hidden = burnedText.length === 0;
   const gapDays = r.years.reduce((sum, y) => sum + (y.days_without_data || 0), 0);
   $("gap-hint").hidden = gapDays === 0;
   $("often-hint").textContent = t()["often-hint"](r.record.seasons);
@@ -592,12 +637,24 @@ form.addEventListener("submit", async (event) => {
         rows += builder.addCsv(name, await gunzip(response));
       }
     }
+    const burnedNotes = [];
+    for (const m of burnedMaps) {
+      if (!Number.isInteger(m.year) || m.year < 1900 || m.year > 2200) throw new Error(t().errBurnedYear(m.file.name));
+    }
+    for (const m of burnedMaps) {
+      say(t().reading(m.file.name, burnedMaps.indexOf(m) + 1, burnedMaps.length), true);
+      await paint();
+      const check = JSON.parse(builder.addBurnedMap(m.file.name, m.year, new Uint8Array(await m.file.arrayBuffer())));
+      if (check.burned_pixels === 0 && check.other_values > 0) burnedNotes.push(t().burnedOther(m.file.name, check.other_values));
+      else if (check.burned_pixels === 0) burnedNotes.push(t().burnedNone(m.file.name));
+    }
     say(t().linking, true);
     await paint();
     lastJson = builder.finish();
     lastCells = JSON.parse(builder.cells());
     builder.free();
     lastReport = JSON.parse(lastJson);
+    lastBurnedNotes = burnedNotes;
     render(lastReport, lastCells);
     say(t().done(rows.toLocaleString(lang)));
     const [w, s, e, n] = lastReport.area.bbox;

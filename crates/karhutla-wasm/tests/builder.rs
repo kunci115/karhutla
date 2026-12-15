@@ -194,3 +194,107 @@ fn days_without_data_come_from_the_options_only() {
     .unwrap();
     assert!(e.contains("data_gaps"), "{e}");
 }
+
+/// A GeoTIFF in memory: `size` by `size` pixels of 0.01 degree with the top-left
+/// corner at (`lon`, `lat`); `epsg` is the coordinate system key; `value(row, col)`
+/// gives each pixel.
+fn tiff_bytes(lon: f64, lat: f64, size: u32, epsg: u16, value: &dyn Fn(u32, u32) -> u8) -> Vec<u8> {
+    use tiff::encoder::{colortype, TiffEncoder};
+    use tiff::tags::Tag;
+    let mut out = std::io::Cursor::new(Vec::new());
+    {
+        let mut enc = TiffEncoder::new(&mut out).unwrap();
+        let mut img = enc.new_image::<colortype::Gray8>(size, size).unwrap();
+        let tags = img.encoder();
+        tags.write_tag(Tag::ModelPixelScaleTag, &[0.01f64, 0.01, 0.0][..])
+            .unwrap();
+        tags.write_tag(
+            Tag::ModelTiepointTag,
+            &[0.0f64, 0.0, 0.0, lon, lat, 0.0][..],
+        )
+        .unwrap();
+        tags.write_tag(
+            Tag::GeoKeyDirectoryTag,
+            &[1u16, 1, 0, 1, 2048, 0, 1, epsg][..],
+        )
+        .unwrap();
+        let data: Vec<u8> = (0..size * size)
+            .map(|i| value(i / size, i % size))
+            .collect();
+        img.write_data(&data).unwrap();
+    }
+    out.into_inner()
+}
+
+#[test]
+fn a_burned_map_adds_burned_hectares_and_says_what_it_read() {
+    let (early, late) = files();
+    let mut b = Builder::new(AREA, "").unwrap();
+    b.add_csv("early.csv", &early).unwrap();
+    b.add_csv("late.csv", &late).unwrap();
+    // Blok A is rows 10 to 19 and columns 0 to 9 of this map: all burned there,
+    // plus one pixel of the code 2 outside the block.
+    let map = tiff_bytes(110.0, -1.9, 20, 4326, &|r, c| {
+        if r >= 10 && c < 10 {
+            1
+        } else if r == 0 && c == 0 {
+            2
+        } else {
+            0
+        }
+    });
+    let check: serde_json::Value =
+        serde_json::from_str(&b.add_burned_map("burned_2015.tif", 2015, &map).unwrap()).unwrap();
+    assert_eq!(check["year"], 2015);
+    assert_eq!(check["pixels_in_place"], 100);
+    assert_eq!(check["burned_pixels"], 100);
+    let r: serde_json::Value = serde_json::from_str(&b.finish().unwrap()).unwrap();
+    let area = r["area"]["area_ha"].as_f64().unwrap();
+    let year = |y: i64| {
+        r["years"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["year"] == y)
+            .unwrap()
+            .clone()
+    };
+    assert!((year(2015)["burned_ha"].as_f64().unwrap() / area - 1.0).abs() < 0.03);
+    assert!(year(2016).get("burned_ha").is_none());
+    assert!(r["burned"]["footprint_to_burned"].as_f64().unwrap() > 0.0);
+    assert_eq!(r["burned"]["years_with_map"], serde_json::json!([2015]));
+
+    // A code other than 0 and 1 inside the place is counted, so the page can warn.
+    let odd = tiff_bytes(110.0, -1.9, 20, 4326, &|r, c| {
+        u8::from(r >= 10 && c < 10) * 3
+    });
+    let check: serde_json::Value = serde_json::from_str(
+        &Builder::new(AREA, "")
+            .unwrap()
+            .add_burned_map("odd.tif", 2015, &odd)
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(check["burned_pixels"], 0);
+    assert_eq!(check["other_values"], 100);
+}
+
+#[test]
+fn a_burned_map_that_cannot_be_used_says_why() {
+    let mut b = Builder::new(AREA, "").unwrap();
+    // Far from the place.
+    let far = tiff_bytes(120.0, 5.0, 20, 4326, &|_, _| 1);
+    let e = b.add_burned_map("far.tif", 2015, &far).unwrap_err();
+    assert!(e.contains("far.tif") && e.contains("does not cover"), "{e}");
+    // Not in latitude and longitude.
+    let utm = tiff_bytes(110.0, -1.9, 20, 3857, &|_, _| 1);
+    let e = b.add_burned_map("utm.tif", 2015, &utm).unwrap_err();
+    assert!(e.contains("EPSG:4326") && e.contains("gdalwarp"), "{e}");
+    // Not a GeoTIFF at all.
+    let e = b.add_burned_map("notes.txt", 2015, b"hello").unwrap_err();
+    assert!(e.contains("notes.txt"), "{e}");
+    // A year that makes no sense.
+    let ok = tiff_bytes(110.0, -1.9, 20, 4326, &|_, _| 1);
+    let e = b.add_burned_map("a.tif", 1500, &ok).unwrap_err();
+    assert!(e.contains("year"), "{e}");
+}

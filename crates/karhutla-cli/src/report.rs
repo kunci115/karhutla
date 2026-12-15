@@ -110,24 +110,6 @@ pub fn run(args: &Args) -> Result<(), CliError> {
             burned_inputs.push(crate::common::hash(path)?);
         }
     }
-    // Hectares burned in `area` in one year: the pixels of the year's maps
-    // whose centre is inside it, each counted once.
-    let burned_ha = |area: &Area, maps: &[Raster]| -> f64 {
-        let bbox = area.bbox();
-        let mut seen = std::collections::HashSet::new();
-        let mut ha = 0.0;
-        for map in maps {
-            map.for_each_in(bbox, &mut |lat, lon, v| {
-                if v == 1 && area.contains(lat, lon) {
-                    let key = ((lat * 1e6).round() as i64, (lon * 1e6).round() as i64);
-                    if seen.insert(key) {
-                        ha += map.pixel_ha(lat);
-                    }
-                }
-            });
-        }
-        ha
-    };
     let linker = args.link.linker();
     let catalog = track(&loaded.detections, &linker);
     let report_of = |area: &Area| -> Result<AreaReport, String> {
@@ -145,7 +127,14 @@ pub fn run(args: &Args) -> Result<(), CliError> {
         if !burned_maps.is_empty() {
             let by_year: Vec<(i32, f64)> = burned_maps
                 .iter()
-                .map(|(year, maps)| (*year, burned_ha(area, maps)))
+                .map(|(year, maps)| {
+                    (
+                        *year,
+                        karhutla_io::burned_hectares(maps, area.bbox(), &|lat, lon| {
+                            area.contains(lat, lon)
+                        }),
+                    )
+                })
                 .collect();
             report.set_burned(&by_year);
         }

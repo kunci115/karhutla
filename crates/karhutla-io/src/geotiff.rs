@@ -2,7 +2,7 @@
 use crate::{file_name, IoError};
 use karhutla_core::{BBox, CellSampler};
 use std::fs::File;
-use std::io::BufReader;
+use std::io::{BufReader, Cursor, Read, Seek};
 use std::ops::Range;
 use std::path::Path;
 use tiff::decoder::{Decoder, DecodingResult, Limits};
@@ -35,8 +35,8 @@ impl Pixel for f32 {
     }
 }
 
-struct Image {
-    decoder: Decoder<BufReader<File>>,
+struct Image<R: Read + Seek> {
+    decoder: Decoder<R>,
     width: u32,
     height: u32,
     /// Longitude of the left edge and latitude of the top edge.
@@ -47,20 +47,26 @@ struct Image {
     name: String,
 }
 
-impl Image {
+impl Image<BufReader<File>> {
     fn open(path: &Path, expected: ColorType) -> Result<Self, IoError> {
         let name = file_name(path);
-        let fail = |message: String| IoError::Raster {
-            path: name.clone(),
-            message,
-        };
         let file = File::open(path).map_err(|e| IoError::Io {
             path: name.clone(),
             message: e.to_string(),
         })?;
+        Self::from_reader(BufReader::new(file), name, expected)
+    }
+}
+
+impl<R: Read + Seek> Image<R> {
+    fn from_reader(reader: R, name: String, expected: ColorType) -> Result<Self, IoError> {
+        let fail = |message: String| IoError::Raster {
+            path: name.clone(),
+            message,
+        };
         // The tile offset table of a national 20 m raster exceeds the default limit.
-        let mut decoder = Decoder::new(BufReader::new(file))
-            .map_err(|e| fail(e.to_string()))?
+        let mut decoder = Decoder::new(reader)
+            .map_err(|e| fail(format!("this is not a readable GeoTIFF ({e})")))?
             .with_limits(Limits::unlimited());
         let (width, height) = decoder.dimensions().map_err(|e| fail(e.to_string()))?;
         // Tag 262 value 3 is a colour palette, which the decoder cannot read.
@@ -95,7 +101,10 @@ impl Image {
             .find(|k| k[0] == 2048)
             .map(|k| k[3]);
         if epsg != Some(4326) {
-            return Err(fail(format!("expected EPSG:4326, found {epsg:?}")));
+            return Err(fail(format!(
+                "expected EPSG:4326 (latitude and longitude in degrees), found {epsg:?}; \
+                 reproject it first: gdalwarp -t_srs EPSG:4326 in.tif out.tif"
+            )));
         }
         if scale.len() < 2 || tie.len() < 6 || !(scale[0] > 0.0 && scale[1] > 0.0) {
             return Err(fail("invalid georeference".into()));
@@ -208,7 +217,10 @@ struct Window<T> {
 
 impl<T: Pixel> Window<T> {
     fn read(path: &Path, bbox: BBox) -> Result<Self, IoError> {
-        let mut image = Image::open(path, T::COLOR)?;
+        Self::from_image(Image::open(path, T::COLOR)?, bbox)
+    }
+
+    fn from_image<R: Read + Seek>(mut image: Image<R>, bbox: BBox) -> Result<Self, IoError> {
         // One pixel of margin so points on the window edge still sample.
         let (mx, my) = image.scale;
         let (cols, rows) = image.window(BBox {
@@ -256,6 +268,13 @@ impl Raster {
 }
 
 impl Raster {
+    /// The same as [`Raster::read_window`], from the bytes of a file already in
+    /// memory (a file picked in a browser). `name` is only used in errors.
+    pub fn read_window_bytes(name: &str, bytes: &[u8], bbox: BBox) -> Result<Self, IoError> {
+        let image = Image::from_reader(Cursor::new(bytes), name.to_string(), u8::COLOR)?;
+        Window::from_image(image, bbox).map(Self)
+    }
+
     /// Calls `f(lat, lon, value)` for each pixel whose centre is in `bbox` and
     /// in the window, skipping pixels with the no-data value.
     pub fn for_each_in(&self, bbox: BBox, f: &mut dyn FnMut(f64, f64, u8)) {
@@ -283,6 +302,20 @@ impl Raster {
         }
     }
 
+    /// Counts the pixels whose centre is in `bbox` and for which `inside` is
+    /// true: `(all, with value 1, with another value than 0 and 1)`.
+    pub fn count_in(&self, bbox: BBox, inside: &dyn Fn(f64, f64) -> bool) -> (usize, usize, usize) {
+        let (mut all, mut ones, mut other) = (0, 0, 0);
+        self.for_each_in(bbox, &mut |lat, lon, v| {
+            if inside(lat, lon) {
+                all += 1;
+                ones += usize::from(v == 1);
+                other += usize::from(v > 1);
+            }
+        });
+        (all, ones, other)
+    }
+
     /// Area in hectares of one pixel whose centre is at latitude `lat`, for a
     /// raster in degrees.
     pub fn pixel_ha(&self, lat: f64) -> f64 {
@@ -299,6 +332,25 @@ impl CellSampler for Raster {
             .at(lat, lon)
             .filter(|&v| self.0.nodata != Some(f64::from(v)))
     }
+}
+
+/// Hectares burned inside a shape in one year: the pixels with value 1 of all
+/// the year's maps whose centre satisfies `inside`, each pixel once however many
+/// maps mark it (the months of one year), at its own latitude's area.
+pub fn burned_hectares(maps: &[Raster], bbox: BBox, inside: &dyn Fn(f64, f64) -> bool) -> f64 {
+    let mut seen = std::collections::HashSet::new();
+    let mut ha = 0.0;
+    for map in maps {
+        map.for_each_in(bbox, &mut |lat, lon, v| {
+            if v == 1 && inside(lat, lon) {
+                let key = ((lat * 1e6).round() as i64, (lon * 1e6).round() as i64);
+                if seen.insert(key) {
+                    ha += map.pixel_ha(lat);
+                }
+            }
+        });
+    }
+    ha
 }
 
 /// A window of a 32-bit float raster of amounts, such as rainfall.

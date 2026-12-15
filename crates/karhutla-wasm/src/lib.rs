@@ -5,7 +5,7 @@
 //! is the same thing exported to JavaScript.
 use karhutla_core::{BBox, Detection, Satellite, UtcMinutes};
 use karhutla_events::{filter, track, FilterConfig, SpaceTimeLinker};
-use karhutla_io::read_firms_from;
+use karhutla_io::{burned_hectares, read_firms_from, Raster};
 use karhutla_report::{area_report, burn_years, Area, DataGap};
 use serde::Deserialize;
 use serde_json::json;
@@ -62,6 +62,7 @@ pub struct Builder {
     detections: Vec<Detection>,
     span: Option<(UtcMinutes, UtcMinutes)>,
     satellite: Option<Satellite>,
+    burned: std::collections::BTreeMap<i32, Vec<Raster>>,
     files: usize,
     rows_read: usize,
     cells: Option<String>,
@@ -129,6 +130,7 @@ impl Builder {
             detections: Vec::new(),
             span: None,
             satellite: None,
+            burned: Default::default(),
             files: 0,
             rows_read: 0,
             cells: None,
@@ -172,6 +174,38 @@ impl Builder {
         Ok(count)
     }
 
+    /// Adds a burned-area map for one year: a GeoTIFF in latitude and longitude
+    /// (EPSG:4326) with 1 where burned. Several maps of one year are united.
+    /// Returns what was read inside the place as JSON, so a page can warn:
+    /// `{"year", "pixels_in_place", "burned_pixels", "other_values"}`.
+    pub fn add_burned_map(
+        &mut self,
+        name: &str,
+        year: i32,
+        bytes: &[u8],
+    ) -> Result<String, String> {
+        if !(1900..=2200).contains(&year) {
+            return Err(format!("{name}: the year {year} is not a year of a record"));
+        }
+        let bbox = self.area.bbox();
+        let map = Raster::read_window_bytes(name, bytes, bbox).map_err(|e| e.to_string())?;
+        let area = &self.area;
+        let (all, ones, other) = map.count_in(bbox, &|lat, lon| area.contains(lat, lon));
+        if all == 0 {
+            return Err(format!(
+                "{name}: the map does not cover the place you chose (or its pixels are larger than the place)"
+            ));
+        }
+        self.burned.entry(year).or_default().push(map);
+        Ok(json!({
+            "year": year,
+            "pixels_in_place": all,
+            "burned_pixels": ones,
+            "other_values": other,
+        })
+        .to_string())
+    }
+
     /// The report as JSON, with the layout of `karhutla report` plus a `run`
     /// block that says what it was made from.
     pub fn finish(&mut self) -> Result<String, String> {
@@ -209,6 +243,20 @@ impl Builder {
             report
                 .set_data_gaps(gaps.clone())
                 .map_err(|e| e.to_string())?;
+        }
+        if !self.burned.is_empty() {
+            let area = &self.area;
+            let by_year: Vec<(i32, f64)> = self
+                .burned
+                .iter()
+                .map(|(year, maps)| {
+                    (
+                        *year,
+                        burned_hectares(maps, area.bbox(), &|lat, lon| area.contains(lat, lon)),
+                    )
+                })
+                .collect();
+            report.set_burned(&by_year);
         }
         let cells = burn_years(&self.area, &catalog, record).map_err(|e| e.to_string())?;
         let rows: Vec<(f64, f64, u32)> = cells
@@ -261,6 +309,20 @@ impl AreaReportBuilder {
     #[wasm_bindgen(js_name = addCsv)]
     pub fn add_csv(&mut self, name: &str, text: &str) -> Result<usize, JsError> {
         self.0.add_csv(name, text).map_err(|e| JsError::new(&e))
+    }
+
+    /// A burned-area map of one year (the bytes of a GeoTIFF). Returns a JSON
+    /// summary of what was read in the place.
+    #[wasm_bindgen(js_name = addBurnedMap)]
+    pub fn add_burned_map(
+        &mut self,
+        name: &str,
+        year: i32,
+        bytes: &[u8],
+    ) -> Result<String, JsError> {
+        self.0
+            .add_burned_map(name, year, bytes)
+            .map_err(|e| JsError::new(&e))
     }
 
     pub fn finish(&mut self) -> Result<String, JsError> {

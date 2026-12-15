@@ -332,6 +332,9 @@ memory; an event that leaves that band and comes back is split.
   against INPE burned area at 1 km; [docs/brazil-test.md](docs/brazil-test.md)).
   The footprint was about half of the burned area, not 2 to 3 times: the
   Indonesian ratio does not travel. Africa and Canada are still open
+- [x] **Burned area in the demo**: under "More options" a person can pick burned-area GeoTIFFs
+  (one per year, 1 = burned, EPSG:4326); the year is read from the file name and can be edited,
+  and the page says plainly when a file has no burned pixel or uses other codes. Nothing is uploaded.
 - [x] **Burned area per polygon**: `karhutla report --burned YEAR=map.tif` adds
   burned hectares and the footprint to burned ratio from any burned-area GeoTIFF
   (checked on 6,000 Brazil blocks against INPE; 61 seconds for two years). MCD64A1

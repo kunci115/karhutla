@@ -6,7 +6,7 @@ mod parquet;
 mod write;
 
 pub use firms::{read_firms, read_firms_from};
-pub use geotiff::{visit_window, FloatRaster, Raster};
+pub use geotiff::{burned_hectares, visit_window, FloatRaster, Raster};
 #[cfg(feature = "parquet")]
 pub use parquet::write_footprints_parquet;
 pub use write::{write_catalog, InputHash, Manifest};

@@ -776,6 +776,7 @@ dependencies = [
  "karhutla-report",
  "serde",
  "serde_json",
+ "tiff",
  "wasm-bindgen",
 ]
 
