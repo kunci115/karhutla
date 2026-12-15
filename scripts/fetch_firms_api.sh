@@ -42,8 +42,8 @@ while [ $# -ge 3 ]; do
             body=$(curl -sf --max-time 180 "$API/$KEY/$source/$BOX/$days/$day" || true)
             [ -n "$body" ] && break
             try=$((try + 1))
-            [ "$try" -ge 5 ] && { echo "request failed for $source $day" >&2; exit 1; }
-            sleep 10
+            [ "$try" -ge 12 ] && { echo "request failed for $source $day" >&2; exit 1; }
+            sleep 20
         done
         case "$body" in
             latitude,*) ;;
