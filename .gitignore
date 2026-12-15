@@ -12,3 +12,4 @@ __pycache__/
 *.py
 scripts/run_calibration.sh
 .hallmark/
+npm-dist/

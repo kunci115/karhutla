@@ -22,3 +22,24 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - run: cargo build --release -p karhutla-wasm --target wasm32-unknown-unknown
+  npm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - run: npm install -g wasm-pack
+      - run: scripts/build_npm.sh npm-dist
+      - name: Install the packed package and call it from Node
+        run: |
+          (cd npm-dist && npm pack --pack-destination "$RUNNER_TEMP")
+          mkdir "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP/try" && npm init -y > /dev/null
+          npm install "$RUNNER_TEMP"/karhutla-wasm-*.tgz
+          node -e '
+            const { AreaReportBuilder } = require("karhutla-wasm");
+            const area = { type: "Polygon", coordinates: [[[110,-2.1],[110.1,-2.1],[110.1,-2],[110,-2],[110,-2.1]]] };
+            const b = new AreaReportBuilder(JSON.stringify(area), "{}");
+            if (typeof b.finish !== "function") throw new Error("no finish");
+            console.log("ok");
+          '

@@ -208,6 +208,14 @@ mapped burned area in validation. The fields are described in
 Protocol, so an agent can ask for the history of a polygon. See
 [docs/mcp.md](docs/mcp.md) for the setup and the two tools.
 
+### In Node, or in your own web page
+
+`scripts/build_npm.sh` builds the npm package `karhutla-wasm` (a browser build
+and a Node build in one package, tested from the packed tarball). It is not on
+npm yet; until then install the tarball from `npm pack`. Use
+`new AreaReportBuilder(areaJson, optionsJson)`, `addCsv(name, text)` and
+`finish()`, as in the demo.
+
 ### In the browser
 
 The area report also runs as WebAssembly, so an interface can compute it on the
@@ -285,7 +293,9 @@ memory; an event that leaves that band and comes back is split.
 - [ ] **Pick a village or district** on the map (needs boundary data with a
   licence that allows redistribution)
 - [ ] **Burned area and peat per polygon** from MCD64A1 and a peat map
-- [ ] **npm package and a Python wheel** over the same report
+- [x] **An npm package build** (`scripts/build_npm.sh`); publishing it needs an npm
+  account
+- [ ] **A Python wheel** over the same report (in a separate repository)
 - [x] **An MCP server** (`karhutla mcp`) so an agent can ask for an area report
 - [ ] **A parametric-trigger test** against MCD64A1 burned area, and a short
   citable paper
