@@ -10,8 +10,8 @@ keywords.workspace = true
 categories.workspace = true
 
 [dependencies]
-karhutla-core = { path = "../karhutla-core", version = "0.1.0" }
-karhutla-hazard = { path = "../karhutla-hazard", version = "0.1.0" }
+karhutla-core = { path = "../karhutla-core", version = "0.5.0" }
+karhutla-hazard = { path = "../karhutla-hazard", version = "0.5.0" }
 serde = { version = "1", features = ["derive"] }
 rayon = "1"
 libm = "0.2"

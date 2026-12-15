@@ -6,7 +6,7 @@
   <a href="https://github.com/kunci115/karhutla/actions/workflows/ci.yml"><img src="https://github.com/kunci115/karhutla/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <img src="https://img.shields.io/badge/rust-stable-orange" alt="Rust stable">
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT">
-  <img src="https://img.shields.io/badge/status-v0.4-yellow" alt="v0.4">
+  <img src="https://img.shields.io/badge/status-v0.5-yellow" alt="v0.5">
 </p>
 
 *Karhutla* (**ke**ba**kar**an **hut**an dan **la**han) is the Indonesian term for
