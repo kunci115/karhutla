@@ -1,0 +1,79 @@
+name: release
+# Builds the `karhutla` command for four platforms. A tag like v0.6.0 also
+# attaches the archives and their checksums to the GitHub release of that tag.
+# Run by hand (workflow_dispatch) it only builds, and keeps the archives as
+# workflow artifacts for 7 days.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, target: aarch64-apple-darwin, name: macos-arm64 }
+          - { os: macos-15-intel, target: x86_64-apple-darwin, name: macos-x86_64 }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, name: linux-x86_64 }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, name: windows-x86_64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - run: cargo build --release --locked -p karhutla-cli --target ${{ matrix.target }}
+      - name: Package
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME}"
+          [ "${GITHUB_REF_TYPE}" = "tag" ] || version="dev"
+          dir="karhutla-${version}-${{ matrix.name }}"
+          mkdir "$dir"
+          exe=karhutla
+          [ "${{ matrix.name }}" = "windows-x86_64" ] && exe=karhutla.exe
+          cp "target/${{ matrix.target }}/release/$exe" LICENSE README.md "$dir/"
+          if [ "${{ matrix.name }}" = "windows-x86_64" ]; then
+            7z a "$dir.zip" "$dir" > /dev/null
+            archive="$dir.zip"
+          else
+            tar -czf "$dir.tar.gz" "$dir"
+            archive="$dir.tar.gz"
+          fi
+          if command -v shasum > /dev/null; then shasum -a 256 "$archive" > "$archive.sha256"; else sha256sum "$archive" > "$archive.sha256"; fi
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+      - name: Smoke test
+        shell: bash
+        run: |
+          exe="target/${{ matrix.target }}/release/karhutla"
+          [ -f "$exe.exe" ] && exe="$exe.exe"
+          "$exe" --help > /dev/null
+          "$exe" report --help > /dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: karhutla-${{ matrix.name }}
+          path: |
+            ${{ env.ARCHIVE }}
+            ${{ env.ARCHIVE }}.sha256
+          retention-days: 7
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --notes "Binaries of the \`karhutla\` command. Check the .sha256 file next to the archive."
+          gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
