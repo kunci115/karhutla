@@ -1,11 +1,22 @@
 cff-version: 1.2.0
-message: "If you use this software, please cite it as below."
-title: "karhutla: wildfire hazard and loss modelling from satellite hotspots, in Rust"
+message: "If you use karhutla, please cite it as below."
+title: "karhutla: wildfire hazard and loss modelling from satellite hotspots"
 type: software
 authors:
-  - name: "kunci115"
+  - family-names: Alfian
+    given-names: Rino
+version: 0.7.0
+date-released: 2026-12-15
+license: MIT
 repository-code: "https://github.com/kunci115/karhutla"
-license: "MIT"
-version: "0.5.0"
-date-released: "2026-12-15"
-keywords: [wildfire, karhutla, catastrophe model, exceedance probability, VIIRS, Rust]
+url: "https://kunci115.github.io/karhutla/"
+keywords:
+  - wildfire
+  - catastrophe modelling
+  - FIRMS
+  - VIIRS
+  - Rust
+abstract: >-
+  Fire events, the hotspot history of a polygon, weekly hazard and next-day
+  spread forecasts, and loss curves from NASA FIRMS VIIRS 375 m detections,
+  as one deterministic Rust workspace.
