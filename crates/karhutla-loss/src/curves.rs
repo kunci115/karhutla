@@ -16,7 +16,7 @@ pub struct CurvePoint {
 /// The exceedance probability of the `k`-th largest of `Y` values is
 /// `k / (Y + 1)`. The value at period `R` is read at rank `(Y + 1) / R` by
 /// linear interpolation, and is the largest or smallest value outside `1..=Y`.
-fn at_period(descending: &[f64], period: f64) -> f64 {
+pub(crate) fn at_period(descending: &[f64], period: f64) -> f64 {
     let n = descending.len();
     if n == 0 {
         return 0.0;
@@ -31,7 +31,7 @@ fn at_period(descending: &[f64], period: f64) -> f64 {
     a + (rank - lower) * (b - a)
 }
 
-fn sorted_descending(values: impl Iterator<Item = f64>) -> Vec<f64> {
+pub(crate) fn sorted_descending(values: impl Iterator<Item = f64>) -> Vec<f64> {
     let mut v: Vec<f64> = values.collect();
     v.par_sort_unstable_by(|a, b| b.total_cmp(a));
     v

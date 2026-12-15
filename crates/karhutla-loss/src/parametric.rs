@@ -107,24 +107,33 @@ pub struct Parametric {
 
 impl Parametric {
     pub fn fit(elt: &Elt) -> Self {
-        let mut per_season = vec![0usize; elt.seasons.len()];
+        let all: Vec<usize> = (0..elt.seasons.len()).collect();
+        Self::fit_seasons(elt, &all)
+    }
+
+    /// Fitted to the listed seasons, which may repeat (a bootstrap sample).
+    pub fn fit_seasons(elt: &Elt, seasons: &[usize]) -> Self {
+        let mut by_season: Vec<Vec<usize>> = vec![Vec::new(); elt.seasons.len()];
         for &i in &elt.large {
-            per_season[elt.season_index(elt.rows[i].year)] += 1;
+            by_season[elt.season_index(elt.rows[i].year)].push(i);
         }
-        let means: Vec<f64> = elt.large.iter().map(|&i| elt.rows[i].mean).collect();
-        let tail = fit_tail(&means);
-        let body = elt
-            .large
+        let counts: Vec<usize> = seasons.iter().map(|&s| by_season[s].len()).collect();
+        let events: Vec<&crate::EltRow> = seasons
             .iter()
-            .map(|&i| &elt.rows[i])
+            .flat_map(|&s| by_season[s].iter().map(|&i| &elt.rows[i]))
+            .collect();
+        let means: Vec<f64> = events.iter().map(|r| r.mean).collect();
+        let tail = fit_tail(&means);
+        let body = events
+            .iter()
             .filter(|r| tail.is_none_or(|t| r.mean <= t.threshold))
             .map(|r| (r.mean, r.sd, r.max))
             .collect();
         Self {
-            frequency: fit_frequency(&per_season),
+            frequency: fit_frequency(&counts),
             body,
             tail,
-            small: elt.small.clone(),
+            small: seasons.iter().map(|&s| elt.small[s]).collect(),
         }
     }
 }
