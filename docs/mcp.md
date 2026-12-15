@@ -7,8 +7,8 @@ can ask for the hotspot history of an area without writing any code. Nothing is
 written to disk and nothing leaves the machine.
 
 The hotspot files are read on the first request and kept in memory: 4 seconds
-and about 1.2 GB for Indonesia 2012–2025. Only S-NPP files are accepted, as in
-`karhutla report`.
+and about 1.2 GB for Indonesia 2012–2025. Only S-NPP files are accepted
+(`karhutla report` takes one satellite per run).
 
 ## Set it up
 

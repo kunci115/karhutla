@@ -109,3 +109,37 @@ border); this was not separated.
 - The forecast for the week of 6 August used a previous week with 3 days
   without satellite data (3 to 5 August), so it saw fewer hotspots than there
   were.
+
+## S-NPP and NOAA-20 side by side
+
+`karhutla report` takes one satellite per run. The same block (113.9, -2.7,
+114.4, -2.2, central Kalimantan) was run once on S-NPP and once on NOAA-20 for
+2018 to 2026, with NOAA-20 files from the FIRMS area API (standard processing to
+31 August, near real time after; to 14 December 2026).
+
+| Year | S-NPP hotspots | S-NPP ha | NOAA-20 hotspots | NOAA-20 ha | Days without data, S-NPP / NOAA-20 |
+|---|---|---|---|---|---|
+| 2018 | 412 | 4,711 | 399 | 4,359 | 0 / 90 |
+| 2019 | 12,095 | 52,762 | 11,763 | 52,481 | 0 / 0 |
+| 2020 | 7 | 127 | 6 | 98 | 0 / 0 |
+| 2021 | 14 | 225 | 9 | 169 | 0 / 0 |
+| 2022 | 2 | 28 | 2 | 42 | 15 / 0 |
+| 2023 | 3,086 | 21,445 | 2,679 | 21,698 | 2 / 5 |
+| 2024 | 16 | 211 | 25 | 380 | 20 / 1 |
+| 2025 | 2 | 70 | 9 | 183 | 1 / 0 |
+| 2026 | 14,621 | 82,659 | 15,534 | 86,962 | 76 / 17 |
+
+Reading it:
+
+- The two satellites agree on which years were bad (2019, 2023, 2026) and which
+  were quiet. The mean footprint is 18,027 ha a year on S-NPP and 18,486 ha on
+  NOAA-20.
+- Small counts differ more (2024: 16 against 25; 2025: 2 against 9), as expected
+  when a few detections decide a year. Do not add the two or treat one as a
+  check on the other's exact number.
+- Outages do not coincide. The S-NPP gaps of 2022 (15 days) and 2024 (20 days)
+  are not gaps for NOAA-20, and NOAA-20 has none of S-NPP's 2026 gap after 2
+  November. NOAA-20 has no data before April 2018 (90 days in 2018), so its
+  record is 9 seasons, not 15.
+- So NOAA-20 is the way to keep a record going after S-NPP's feed ended, as a
+  record of its own: its return periods rest on 9 seasons and say less.

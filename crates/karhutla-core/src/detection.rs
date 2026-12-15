@@ -10,6 +10,15 @@ pub enum Satellite {
 }
 
 impl Satellite {
+    /// The name people use.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::SNpp => "S-NPP",
+            Self::Noaa20 => "NOAA-20",
+            Self::Noaa21 => "NOAA-21",
+        }
+    }
+
     /// The short code FIRMS uses.
     pub fn code(self) -> &'static str {
         match self {

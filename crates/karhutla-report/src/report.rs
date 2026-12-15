@@ -159,6 +159,8 @@ pub struct AreaReport {
     pub largest_events: Vec<EventRow>,
     /// Days without any row in the input, when known.
     pub data_gaps: Option<Vec<DataGap>>,
+    /// The satellite the hotspots come from, when the caller says so.
+    pub satellite: Option<String>,
     pub caveats: Vec<String>,
 }
 
@@ -363,6 +365,7 @@ pub fn area_report(
         return_periods,
         largest_events: rows,
         data_gaps: None,
+        satellite: None,
         caveats,
     })
 }
@@ -415,6 +418,18 @@ impl AreaReport {
     /// Records the days without any row in the input (from [`data_gaps`]):
     /// fills `days_without_data` of every year and adds a caveat when there
     /// are such days.
+    /// Names the satellite the record comes from. Unless it is S-NPP, whose
+    /// record starts in 2012, a caveat says that counts of one satellite
+    /// cannot be compared with another's.
+    pub fn set_satellite(&mut self, name: &str) {
+        self.satellite = Some(name.to_string());
+        if name != "S-NPP" {
+            self.caveats.push(format!(
+                "This record comes from {name} alone. Each satellite passes at its own times and detects its own hotspots, so its yearly counts cannot be compared with, or added to, those of another satellite."
+            ));
+        }
+    }
+
     pub fn set_data_gaps(&mut self, gaps: Vec<DataGap>) -> Result<(), ReportError> {
         let mut spans = Vec::new();
         for g in &gaps {

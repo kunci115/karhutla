@@ -15,7 +15,11 @@ portfolio of concessions costs about one run. A feature that cannot be reported
 The area is a GeoJSON Polygon or MultiPolygon (a Feature or FeatureCollection
 also works; holes are respected). Positions are `[longitude, latitude]`. The
 bounding box may hold at most 2,000,000 cells of 375 m (about 28 million
-hectares). Only S-NPP detections are accepted.
+hectares). One satellite at a time: S-NPP, NOAA-20 or NOAA-21 files, never
+mixed in one run, because their counts cannot be added. The report names it
+(`satellite`, and `run.satellite` in the CLI output). S-NPP has the longest
+record (2012 on); NOAA-20 starts in 2018 and keeps delivering after S-NPP's feed
+ended on 2 November 2026.
 
 ## Fields of `report.json`
 
@@ -36,6 +40,7 @@ removed or changes meaning; new fields may be added without a change.
 | `years[].largest_event_ha` | the part inside the area of the largest of those events |
 | `years[].days_without_data` | days of that year on which the input files have no row anywhere, or null when not known |
 | `data_gaps[]` | those days as runs: `first`, `last` (`YYYY-MM-DD`), `days`; null when not known |
+| `satellite` | `S-NPP`, `NOAA-20` or `NOAA-21` when the caller names it, else null |
 | `months` | detections in the area by month, January first |
 | `summary` | years with fire, mean annual footprint, worst year |
 | `return_periods[]` | footprint in a year and largest event reached once in `period` years |

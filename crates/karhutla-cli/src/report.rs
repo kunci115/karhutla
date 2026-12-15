@@ -55,7 +55,7 @@ pub fn run(args: &Args) -> Result<(), CliError> {
     };
 
     let loaded = args.input.load()?;
-    loaded.require_snpp()?;
+    let satellite = loaded.one_satellite()?;
     // The record is the period the files cover, not the years that had a fire.
     let (Some(first), Some(last)) = (loaded.times.first(), loaded.times.last()) else {
         return Err("the input has no detections".into());
@@ -71,6 +71,7 @@ pub fn run(args: &Args) -> Result<(), CliError> {
         report
             .set_data_gaps(gaps.clone())
             .map_err(|e| e.to_string())?;
+        report.set_satellite(satellite.name());
         Ok(report)
     };
 
@@ -82,6 +83,7 @@ pub fn run(args: &Args) -> Result<(), CliError> {
         "inputs": inputs,
         "filter": filters(&args.input),
         "linker": linker,
+        "satellite": satellite.name(),
     });
     let out = &args.input.out;
     std::fs::create_dir_all(out)?;

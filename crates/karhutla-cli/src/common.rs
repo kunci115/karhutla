@@ -118,6 +118,21 @@ pub struct Loaded {
 }
 
 impl Loaded {
+    /// A report covers one satellite: two of them see different hotspots, and
+    /// their counts cannot be added. Returns the one satellite in the files.
+    pub fn one_satellite(&self) -> Result<Satellite, CliError> {
+        let mut all = self.satellites.iter().copied();
+        match (all.next(), all.next()) {
+            (Some(first), None) => Ok(first),
+            (Some(_), Some(_)) => Err(format!(
+                "the input has more than one satellite ({}); a report uses one satellite at a time, so run it once per satellite",
+                self.satellites.iter().map(|s| s.code()).collect::<Vec<_>>().join(", ")
+            )
+            .into()),
+            (None, _) => Err("the input has no detections".into()),
+        }
+    }
+
     /// The hazard and spread models were fitted on one sensor. Another one adds
     /// detections and would read as more fire.
     pub fn require_snpp(&self) -> Result<(), CliError> {

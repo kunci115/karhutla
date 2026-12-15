@@ -289,7 +289,8 @@ memory; an event that leaves that band and comes back is split.
   skill 0.19 against climatology, see [docs/validation-2026.md](docs/validation-2026.md)
 - [x] **The current season in the demo:** 2026 up to 2 November, marked as
   incomplete (S-NPP)
-- [ ] **NOAA-20 as a separate record** in the area report, to cover the days
+- [x] **NOAA-20 as a separate record** in the area report (one satellite per run;
+  see `docs/validation-2026.md`), to cover the days
   S-NPP no longer delivers
 - [x] **Footprint polygons** in the events output (`footprints.geojson`; about
   100 MB for Indonesia 2019)

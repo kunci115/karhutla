@@ -33,7 +33,8 @@ the rows near an area do not show quiet years.
 ## Inputs
 
 - Hotspots: FIRMS VIIRS CSV. Only S-NPP rows are accepted by hazard, spread and
-  loss; other satellites are refused, not mixed in.
+  loss; other satellites are refused, not mixed in. `report` takes one satellite
+  per run (S-NPP, NOAA-20 or NOAA-21) and names it in the output.
 - Exposure CSV: `lat,lon,class,value` (positions in degrees; a swapped
   latitude and longitude is refused).
 - Vulnerability CSV: `class,intensity,mean_ratio,cv`. Fire intensity is binary

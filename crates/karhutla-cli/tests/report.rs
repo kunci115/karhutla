@@ -141,9 +141,31 @@ fn refuses_bad_input() {
     )
     .unwrap();
     std::fs::write(c.dir.join("noaa.csv"), other).unwrap();
-    let (code, message) = c.run(&["noaa.csv"], "area.geojson", "out", &[]);
+    // One satellite on its own is a record of its own, named in the report.
+    let (code, message) = c.run(&["noaa.csv"], "area.geojson", "noaa-out", &[]);
+    assert_eq!(code, Some(0), "{message}");
+    let report: serde_json::Value =
+        serde_json::from_str(&c.read("noaa-out", "report.json")).unwrap();
+    assert_eq!(report["satellite"], "NOAA-20");
+    assert_eq!(report["run"]["satellite"], "NOAA-20");
+    assert!(report["caveats"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|x| x.as_str().unwrap().contains("NOAA-20 alone")));
+    let (code, _) = c.run(&["early.csv"], "area.geojson", "snpp-out", &[]);
+    assert_eq!(code, Some(0));
+    let report: serde_json::Value =
+        serde_json::from_str(&c.read("snpp-out", "report.json")).unwrap();
+    assert_eq!(report["satellite"], "S-NPP");
+    assert!(!report["caveats"].to_string().contains("alone"));
+    // Two satellites in one run are refused: their counts cannot be added.
+    let (code, message) = c.run(&["early.csv", "noaa.csv"], "area.geojson", "mix-out", &[]);
     assert_eq!(code, Some(2));
-    assert!(message.contains("S-NPP"), "{message}");
+    assert!(
+        message.contains("one satellite") && message.contains("N20"),
+        "{message}"
+    );
 
     let (code, message) = c.run(&["early.csv"], "area.geojson", "out", &["--periods", "0.5"]);
     assert_eq!(code, Some(2));
