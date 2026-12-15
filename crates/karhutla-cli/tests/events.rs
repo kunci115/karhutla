@@ -407,3 +407,30 @@ fn polygon_area_ha(g: &serde_json::Value) -> f64 {
         .sum::<f64>()
         / 10_000.0
 }
+
+#[test]
+fn parquet_without_the_feature_says_how_to_get_it() {
+    if cfg!(feature = "parquet") {
+        return;
+    }
+    let d = dir("parquet-off");
+    let o = events(&write_input(&d, &rows()), &d.join("out"), &["--parquet"]);
+    assert_eq!(o.status.code(), Some(2));
+    let message = String::from_utf8_lossy(&o.stderr);
+    assert!(message.contains("--features parquet"), "{message}");
+}
+
+#[cfg(feature = "parquet")]
+#[test]
+fn parquet_writes_the_footprints_next_to_the_other_files() {
+    let d = dir("parquet-on");
+    let o = events(&write_input(&d, &rows()), &d.join("out"), &["--parquet"]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let bytes = std::fs::read(d.join("out").join("footprints.parquet")).unwrap();
+    assert_eq!(&bytes[..4], b"PAR1");
+    assert_eq!(&bytes[bytes.len() - 4..], b"PAR1");
+    // The other outputs are still there and unchanged by the flag.
+    for f in FILES {
+        assert!(d.join("out").join(f).exists(), "{f}");
+    }
+}

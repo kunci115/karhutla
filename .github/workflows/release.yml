@@ -25,7 +25,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
-      - run: cargo build --release --locked -p karhutla-cli --target ${{ matrix.target }}
+      - run: cargo build --release --locked -p karhutla-cli --features parquet --target ${{ matrix.target }}
       - name: Package
         shell: bash
         run: |

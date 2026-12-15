@@ -35,6 +35,10 @@ enum Command {
         input: InputArgs,
         #[command(flatten)]
         link: LinkArgs,
+        /// Also write footprints.parquet (GeoParquet 1.1). Needs a build with
+        /// `--features parquet`.
+        #[arg(long)]
+        parquet: bool,
     },
     /// Score linking radius and gap combinations against a reference.
     Calibrate {
@@ -76,7 +80,10 @@ enum Command {
     Tiles(tiles::Args),
 }
 
-fn run_events(input: &InputArgs, link: &LinkArgs) -> Result<(), CliError> {
+fn run_events(input: &InputArgs, link: &LinkArgs, parquet: bool) -> Result<(), CliError> {
+    if parquet && !cfg!(feature = "parquet") {
+        return Err("this build has no Parquet output; install with `cargo install karhutla-cli --features parquet`".into());
+    }
     let loaded = input.load()?;
     let linker = link.linker();
     let mut catalog = track(&loaded.detections, &linker);
@@ -88,6 +95,10 @@ fn run_events(input: &InputArgs, link: &LinkArgs) -> Result<(), CliError> {
         filter: loaded.report,
     };
     write_catalog(&input.out, &catalog, &manifest)?;
+    #[cfg(feature = "parquet")]
+    if parquet {
+        karhutla_io::write_footprints_parquet(&input.out.join("footprints.parquet"), &catalog)?;
+    }
     let out: &PathBuf = &input.out;
     println!(
         "{} detections kept of {}, {} events written to {}",
@@ -101,9 +112,13 @@ fn run_events(input: &InputArgs, link: &LinkArgs) -> Result<(), CliError> {
 
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
-        Command::Events { input, link } => input
+        Command::Events {
+            input,
+            link,
+            parquet,
+        } => input
             .init_threads()
-            .and_then(|()| run_events(&input, &link)),
+            .and_then(|()| run_events(&input, &link, parquet)),
         Command::Calibrate { input, reference } => input
             .init_threads()
             .and_then(|()| calibrate::run(&input, &reference)),

@@ -167,7 +167,7 @@ fn write_detections(path: &Path, catalog: &Catalog) -> Result<(), IoError> {
 
 /// The cells of an event as polygons: neighbours merged, a hole for every void.
 /// This is the area under hotspots, not burned area.
-fn footprint_feature(e: &Event) -> serde_json::Value {
+pub(crate) fn footprint_polygons(e: &Event) -> Vec<Vec<Vec<[f64; 2]>>> {
     let ring = |r: &[karhutla_core::geo::Vertex]| {
         let mut points: Vec<[f64; 2]> = r
             .iter()
@@ -182,14 +182,18 @@ fn footprint_feature(e: &Event) -> serde_json::Value {
     };
     // GeoJSON wants the outer ring counter-clockwise and holes clockwise, which
     // is how `dissolve` returns them in a plane with x east and y north.
-    let polygons: Vec<_> = karhutla_core::geo::dissolve(&e.footprint)
+    karhutla_core::geo::dissolve(&e.footprint)
         .iter()
         .map(|p| {
             let mut rings = vec![ring(&p.outer)];
             rings.extend(p.holes.iter().map(|h| ring(h)));
             rings
         })
-        .collect();
+        .collect()
+}
+
+fn footprint_feature(e: &Event) -> serde_json::Value {
+    let polygons = footprint_polygons(e);
     json!({
         "type": "Feature",
         "geometry": {"type": "MultiPolygon", "coordinates": polygons},

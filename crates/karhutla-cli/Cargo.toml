@@ -30,6 +30,10 @@ serde_json = "1"
 sha2 = "0.10"
 flate2 = "1"
 
+[features]
+# `events --parquet`: GeoParquet footprints. Off by default; see karhutla-io.
+parquet = ["karhutla-io/parquet"]
+
 [dev-dependencies]
 flate2 = "1"
 karhutla-io = { path = "../karhutla-io", version = "0.7.0" }

@@ -14,6 +14,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test --release
+      - run: cargo clippy --all-targets --all-features -- -D warnings
+      - run: cargo test --release --all-features
   wasm:
     runs-on: ubuntu-latest
     steps:

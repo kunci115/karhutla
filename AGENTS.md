@@ -7,7 +7,7 @@ NASA FIRMS VIIRS 375 m hotspot CSV files. License MIT.
 
 | You want | Use |
 |---|---|
-| Fire events from hotspots | `karhutla events`, or crate `karhutla-events` |
+| Fire events from hotspots | `karhutla events` (`--parquet` adds GeoParquet footprints, feature `parquet`), or crate `karhutla-events` |
 | Weekly probability of a hotspot per 0.1° cell | `karhutla hazard`, crate `karhutla-hazard` |
 | Next-day hotspot spread | `karhutla spread`, crate `karhutla-spread` |
 | Loss curves (ELT, YLT, OEP/AEP, AAL) | `karhutla loss run`, crate `karhutla-loss` |

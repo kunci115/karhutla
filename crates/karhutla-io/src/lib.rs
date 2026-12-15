@@ -1,10 +1,14 @@
 //! File readers and writers for karhutla.
 mod firms;
 mod geotiff;
+#[cfg(feature = "parquet")]
+mod parquet;
 mod write;
 
 pub use firms::{read_firms, read_firms_from};
 pub use geotiff::{visit_window, FloatRaster, Raster};
+#[cfg(feature = "parquet")]
+pub use parquet::write_footprints_parquet;
 pub use write::{write_catalog, InputHash, Manifest};
 
 /// Errors carry the file name only, never the full path.
