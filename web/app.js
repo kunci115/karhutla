@@ -29,6 +29,7 @@ const TEXT = {
     "burned-lead": "One map for each year. Burned ground must be marked 1, everything else 0. The year is read from the file name (for example peta_2019.tif); you can correct it in the list.",
     "burned-need": "What kind of file is this?", "hotspot-def": "A hotspot is a heat signal that a satellite saw on the ground. It usually means fire, but not always, and a fire can go unseen under cloud or smoke.", "burned-need-d": "A GeoTIFF (.tif) map in latitude and longitude (EPSG:4326). Several files for one year, such as its months, are combined. Not sure? Ask whoever made the map, or skip this step: the report works without it.",
     remove: "Remove", nomap: "no map",
+    burnedSome: (name, n) => `${name}: ${n} pixels in your place have a value above 1. Only 1 counts as burned, so they were left out. If your map counts months, as the Sentinel-2 maps do, turn it into 0 and 1 first (see the guide).`,
     "burned-how": "Where to find such a map", "th-burned": "Burned, your map (ha)", "burned-year": "year",
     errBurnedYear: (name) => `Not run yet: ${name} needs a year. Type it in the box next to the file (for example 2019), then press the button again. Nothing was sent.`,
     burnedHint: (years, fp, burned, ratio, of) => `Compared over ${years}${of}: ${fp} ha under hotspots against ${burned} ha burned on your map, a ratio of ${ratio}. These are two different ways of measuring, so this is not a score of right or wrong; it changes with place and vegetation (about 2 to 3 in the Indonesia check, about 0.5 in central Brazil).${years.includes(",") ? "" : " Only one year, so treat it as a rough comparison."}`,
@@ -92,6 +93,7 @@ const TEXT = {
     "burned-lead": "Satu peta per tahun. Lahan terbakar bertanda 1, selain itu 0. Tahun dibaca dari nama file (misalnya peta_2019.tif); bisa diperbaiki di daftar.",
     "burned-need": "File jenis apa ini?", "hotspot-def": "Titik panas adalah sinyal panas di permukaan yang terlihat satelit. Biasanya berarti kebakaran, tetapi tidak selalu, dan kebakaran bisa tidak terlihat di bawah awan atau asap.", "burned-need-d": "Peta GeoTIFF (.tif) dalam lintang dan bujur (EPSG:4326). Beberapa file untuk satu tahun, seperti bulan-bulannya, digabung. Tidak yakin? Tanyakan ke pembuat peta, atau lewati langkah ini: laporan tetap jalan tanpanya.",
     remove: "Hapus", nomap: "tanpa peta",
+    burnedSome: (name, n) => `${name}: ${n} piksel di tempat Anda bernilai di atas 1. Hanya 1 yang dihitung terbakar, jadi piksel itu tidak ikut. Kalau peta Anda menghitung bulan, seperti peta Sentinel-2, ubah dulu menjadi 0 dan 1 (lihat panduan).`,
     "burned-how": "Di mana mencari peta seperti ini", "th-burned": "Terbakar, peta Anda (ha)", "burned-year": "tahun",
     errBurnedYear: (name) => `Belum dijalankan: ${name} perlu tahun. Ketik di kotak di sebelah file (misalnya 2019), lalu tekan tombolnya lagi. Tidak ada yang terkirim.`,
     burnedHint: (years, fp, burned, ratio, of) => `Dibandingkan pada ${years}${of}: ${fp} ha tercakup titik panas, dibanding ${burned} ha terbakar menurut peta Anda, rasio ${ratio}. Ini dua cara mengukur yang berbeda, bukan nilai benar atau salah; angkanya berubah menurut tempat dan vegetasi (sekitar 2 sampai 3 pada uji Indonesia, sekitar 0,5 di Brasil tengah).${years.includes(",") ? "" : " Hanya satu tahun, jadi anggap sebagai perbandingan kasar."}`,
@@ -702,6 +704,7 @@ form.addEventListener("submit", async (event) => {
       const check = JSON.parse(builder.addBurnedMap(m.file.name, m.year, new Uint8Array(await m.file.arrayBuffer())));
       if (check.burned_pixels === 0 && check.other_values > 0) burnedNotes.push(t().burnedOther(m.file.name, check.other_values));
       else if (check.burned_pixels === 0) burnedNotes.push(t().burnedNone(m.file.name));
+      else if (check.other_values > 0) burnedNotes.push(t().burnedSome(m.file.name, check.other_values));
     }
     say(t().linking, true);
     await paint();
