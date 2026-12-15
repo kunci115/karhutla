@@ -328,3 +328,57 @@ fn forecast_refuses_years_that_chose_the_cells_or_history_that_is_too_short() {
     let short = Panel::build(&persistent(2016..=2019), 2016..=2016, 2016, 2019);
     assert!(forecast(&short, &[], cfg, 0.01, 2015, week_of("2018-09-01")).is_err());
 }
+
+#[test]
+fn a_partial_last_test_year_is_scored_only_where_there_is_data() {
+    let d: Vec<Detection> = persistent(2012..=2021)
+        .into_iter()
+        .filter(|d| d.time.day() <= day("2021-09-30"))
+        .collect();
+    let mut p = Panel::build(&d, 2012..=2016, 2012, 2021);
+    p.set_observed(days("2012-01-01", "2021-09-30"));
+    // The strict backtest still refuses data that stops inside the year.
+    assert!(backtest(&p, &[], &splits(), 1).is_err());
+    let r = backtest_until_data_end(&p, &[], &splits(), 1).unwrap();
+    // 2020 has 52 weeks; 2021 has weeks 0 to 38 (up to 30 September).
+    assert_eq!(r.overall.rows, 30 * (52 + 39));
+    assert_eq!(r.test_data_end.as_deref(), Some("2021-09-30"));
+    assert!(r.unobserved_weeks >= 13);
+    assert!(r.overall.skill > 0.0, "{:?}", r.overall);
+    // A complete record says nothing about an early end.
+    let mut full = Panel::build(&persistent(2012..=2021), 2012..=2016, 2012, 2021);
+    full.set_observed(days("2012-01-01", "2021-12-31"));
+    assert_eq!(
+        backtest_until_data_end(&full, &[], &splits(), 1)
+            .unwrap()
+            .test_data_end,
+        None
+    );
+    assert_eq!(
+        backtest(&full, &[], &splits(), 1).unwrap().test_data_end,
+        None
+    );
+}
+
+#[test]
+fn a_partial_year_still_refuses_data_that_end_before_it_begins() {
+    let d: Vec<Detection> = persistent(2012..=2021)
+        .into_iter()
+        .filter(|d| d.time.day() <= day("2020-12-31"))
+        .collect();
+    let mut p = Panel::build(&d, 2012..=2016, 2012, 2021);
+    p.set_observed(days("2012-01-01", "2020-12-31"));
+    let e = backtest_until_data_end(&p, &[], &splits(), 1)
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("last test year"), "{e}");
+    // A hole in the middle is refused as before.
+    let mut p = Panel::build(&persistent(2012..=2021), 2012..=2016, 2012, 2021);
+    let mut seen = days("2012-01-01", "2021-09-30");
+    seen.retain(|&v| !(day("2016-03-01")..day("2016-04-10")).contains(&v));
+    p.set_observed(seen);
+    assert!(backtest_until_data_end(&p, &[], &splits(), 1)
+        .unwrap_err()
+        .to_string()
+        .contains("without data"));
+}

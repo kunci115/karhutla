@@ -3,8 +3,8 @@ use crate::common::{filters, hash, parse_years, CliError, InputArgs};
 use clap::{Args, Subcommand};
 use karhutla_core::{BBox, CellSampler, UtcMinutes};
 use karhutla_hazard::{
-    backtest, forecast, rain_covariates, weather_covariates, ClimConfig, Covariate, Monthly, Panel,
-    Report, Score, Splits, Week, FEATURES,
+    backtest, backtest_until_data_end, forecast, rain_covariates, weather_covariates, ClimConfig,
+    Covariate, Monthly, Panel, Report, Score, Splits, Week, FEATURES,
 };
 use karhutla_io::{FloatRaster, InputHash, Raster};
 use serde_json::{json, Value};
@@ -33,6 +33,10 @@ pub struct BacktestArgs {
     /// Years scored once.
     #[arg(long, default_value = "2022:2025", value_parser = parse_years)]
     test: RangeInclusive<i32>,
+    /// Let the last test year end where the data end (a year still running):
+    /// later weeks are not scored, and the report says where the data ended.
+    #[arg(long)]
+    until_data_end: bool,
     #[command(flatten)]
     monthly: MonthlyArgs,
     /// Seed of the bootstrap interval.
@@ -255,7 +259,11 @@ fn run_backtest(args: &BacktestArgs) -> Result<(), CliError> {
         validation: args.validation.clone(),
         test: args.test.clone(),
     };
-    let report = backtest(&data.panel, &data.covariates, &splits, args.seed)?;
+    let report = if args.until_data_end {
+        backtest_until_data_end(&data.panel, &data.covariates, &splits, args.seed)?
+    } else {
+        backtest(&data.panel, &data.covariates, &splits, args.seed)?
+    };
     let out = &args.input.out;
     std::fs::create_dir_all(out)?;
     let document = json!({
@@ -283,6 +291,12 @@ fn run_backtest(args: &BacktestArgs) -> Result<(), CliError> {
 
 fn markdown(r: &Report) -> String {
     let mut s = String::from("# Weekly hazard backtest\n\n");
+    if let Some(end) = &r.test_data_end {
+        let _ = writeln!(
+            s,
+            "**The last test year was scored only up to {end}, where the data end.**\n"
+        );
+    }
     let _ = writeln!(
         s,
         "{} cells; climatology window ±{} weeks, strength {}; ridge {}.\n",

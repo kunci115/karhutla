@@ -4,6 +4,7 @@ use crate::{
     bootstrap_skill, brier, climatology, fit_logistic, log_loss, predict, reliability, skill,
     ClimConfig, Covariate, HazardError, Panel, ReliabilityBin, Week, FEATURES,
 };
+use karhutla_core::UtcMinutes;
 use rayon::prelude::*;
 use serde::Serialize;
 use std::ops::RangeInclusive;
@@ -39,6 +40,9 @@ pub struct Report {
     pub cells: usize,
     pub outside_domain_detections: usize,
     pub unobserved_weeks: usize,
+    /// Set when the last test year was scored only up to the last day of data
+    /// (`backtest_until_data_end`): that day, `YYYY-MM-DD`.
+    pub test_data_end: Option<String>,
     pub first_year: i32,
     pub splits: Splits,
     pub climatology: ClimConfig,
@@ -182,6 +186,31 @@ pub fn backtest(
     splits: &Splits,
     seed: u64,
 ) -> Result<Report, HazardError> {
+    run_backtest(panel, covariates, splits, seed, false)
+}
+
+/// Like [`backtest`], but the last test year may end early: when the data stop
+/// inside it, the weeks after the last day are not scored (they count in
+/// `unobserved_weeks`) and the report says where the data ended in
+/// `test_data_end`. The data must still reach into the last test year and have
+/// no long hole before their end. Use it for a year that is still running, and
+/// say in the result that only part of the year was scored.
+pub fn backtest_until_data_end(
+    panel: &Panel,
+    covariates: &[Covariate],
+    splits: &Splits,
+    seed: u64,
+) -> Result<Report, HazardError> {
+    run_backtest(panel, covariates, splits, seed, true)
+}
+
+fn run_backtest(
+    panel: &Panel,
+    covariates: &[Covariate],
+    splits: &Splits,
+    seed: u64,
+    until_data_end: bool,
+) -> Result<Report, HazardError> {
     if panel.cells().is_empty() {
         return Err(HazardError::Data(
             "no detections in the domain years".into(),
@@ -197,7 +226,20 @@ pub fn backtest(
             "years must run: history, fit, validation, test".into(),
         ));
     }
-    let gap = panel.longest_gap(Week::new(*splits.test.end(), 51).days().end - 1);
+    let year_end = Week::new(*splits.test.end(), 51).days().end - 1;
+    let mut test_data_end = None;
+    let mut until = year_end;
+    if until_data_end && panel.last_day() < year_end {
+        if panel.last_day() < Week::new(*splits.test.end(), 0).days().start {
+            return Err(HazardError::Data(
+                "the data end before the last test year begins".into(),
+            ));
+        }
+        until = panel.last_day();
+        let (y, m, d, ..) = UtcMinutes(until * 1440).parts();
+        test_data_end = Some(format!("{y:04}-{m:02}-{d:02}"));
+    }
+    let gap = panel.longest_gap(until);
     if gap > MAX_GAP_DAYS {
         return Err(HazardError::Data(format!(
             "{gap} days in a row without data: the input must cover every day up to the end \
@@ -268,6 +310,7 @@ pub fn backtest(
             .flat_map(|year| (0..52).map(move |w| Week::new(year, w)))
             .filter(|&week| !panel.observed(week))
             .count(),
+        test_data_end,
         first_year: panel.first_year(),
         splits: splits.clone(),
         climatology: cfg,

@@ -16,7 +16,7 @@ pub use logistic::{fit_logistic, predict};
 pub use metrics::{
     bootstrap_skill, brier, log_loss, reliability, skill, ReliabilityBin, SplitMix64,
 };
-pub use model::{backtest, forecast, Report, Score, Splits};
+pub use model::{backtest, backtest_until_data_end, forecast, Report, Score, Splits};
 pub use monthly::{rain_covariates, weather_covariates, Monthly};
 pub use panel::{Cell, Panel, Week};
 

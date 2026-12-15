@@ -59,6 +59,9 @@ example is the doctest in `crates/karhutla-loss/src/lib.rs`.
 - Results are deterministic: same inputs, seed and settings give identical bytes
   at any thread count. Do not add `std` `exp`, `ln` or `powf` (use `libm`).
 - Demo loss values are invented, not real losses.
+- `hazard backtest --until-data-end` scores a year that is still running up to
+  the last day of data. `scripts/fetch_firms_api.sh` fetches a period that has no
+  yearly file yet (needs a free FIRMS MAP_KEY in `~/.firms_map_key`).
 
 ## Develop
 

@@ -46,8 +46,10 @@ flowchart LR
 - **Loss curves:** an event loss table, a year loss table, OEP/AEP curves and the
   average annual loss from fire events, asset values and damage curves, with
   periods beyond the record flagged.
-- **Area report:** give a GeoJSON polygon, get one JSON report with the fire
-  history, the share of the area under hotspots each year and return periods.
+- **Area report:** give a GeoJSON polygon (or a whole collection of them), get a
+  JSON report with the hotspot history, the share of the area under hotspots
+  each year, the days the satellite data is missing, and ranked worst years.
+  Also in the browser, on a map, in English and Indonesian.
 - **Deterministic:** the same input and configuration give the same bytes at any
   thread count and row order.
 - **Pure Rust** library and CLI, with no system GIS libraries to install.
@@ -177,9 +179,26 @@ fitted model can pass it, with wide intervals. Details are in
 ### Area report
 
 For a 0.5° block of peat in Central Kalimantan (308,025 ha), `karhutla report`
-takes 4.4 seconds on the 2012–2025 files: fire in 14 of 14 years, a mean hotspot
-footprint of 18,852 ha a year, and 96,314 ha (31% of the block) in 2015. The
-fields of the report are described in [docs/report.md](docs/report.md).
+takes about 4 seconds on the 2012–2025 files: hotspots in 14 of 14 years, a mean
+hotspot footprint of 18,852 ha a year, and 96,314 ha (31% of the block) in 2015.
+
+```sh
+karhutla report --input firms/ --area block.geojson --out out/          # one area
+karhutla report --input firms/ --area concessions.geojson --per-feature --out out/
+```
+
+`--input` takes files or a directory. The first writes `report.json`,
+`report.md` and `cells.csv` (one row per 375 m cell with the number of years it
+was under hotspots, for QGIS). The second reports every feature of a collection
+from one linking pass: 200 polygons took 9 seconds on the same files.
+
+Three things the report does so a number is not misread. It lists the days on
+which the input has no row anywhere (the satellite was down for 15 days in
+July and August 2022), so a year with such days is marked as reading low. It
+refuses an area smaller than one cell and warns below 20 cells. And it says
+next to every hectare figure that the footprint was 2 to 3 times larger than
+mapped burned area in validation. The fields are described in
+[docs/report.md](docs/report.md).
 
 ### In the browser
 
@@ -219,7 +238,9 @@ memory; an event that leaves that band and comes back is split.
   Event counts and sizes change a lot with these values.
 - The footprint is the area covered by hotspot detections. **It is not burned
   area.** Swath orientation is ignored.
-- Clouds, smoke and smouldering peat fires can be missed by the satellite.
+- Clouds, smoke and smouldering peat fires can be missed by the satellite, and
+  the satellite itself is sometimes down (see the days without data in a report).
+- Events are groups of hotspots close in space and time, not a count of fires.
 - Grouping is space-time connectivity, so in severe haze seasons a chain of
   detections can merge separate fires. Check the largest event.
 - MODIS hotspot files are not supported yet.
@@ -237,6 +258,25 @@ memory; an event that leaves that band and comes back is split.
 - [x] **Hazard:** empirical probability of fire (v0.2)
 - [x] **Spread:** next-day hotspot spread learned from data (v0.3)
 - [x] **Loss:** loss engine for catastrophe risk (v0.4)
+- [x] **Area report, WebAssembly and a browser demo** with a map, online hotspot
+  data, Indonesian wording, days without data, reports per feature (v0.5)
+- [x] **Published on crates.io**, version 0.5.0
+- [x] **A forward test on 2026** (to 2 November, when S-NPP's feed ended):
+  skill 0.19 against climatology, see [docs/validation-2026.md](docs/validation-2026.md)
+- [ ] **Current season and NOAA-20** in the area report, so the record does not
+  stop when S-NPP's yearly file does
+- [ ] **Footprint polygons** in the events output, and GeoParquet or FlatGeobuf
+- [ ] **Pick a village or district** on the map (needs boundary data with a
+  licence that allows redistribution)
+- [ ] **Burned area and peat per polygon** from MCD64A1 and a peat map
+- [ ] **npm package and a Python wheel** over the same report
+- [ ] **Release binaries** for people without Rust
+- [ ] **An MCP server** (`karhutla mcp`) so an agent can ask for an area report
+- [ ] **A parametric-trigger test** against MCD64A1 burned area, and a short
+  citable paper
+
+Not planned: a hosted service, accounts, and new hazard or spread models before
+the forward test says they are worth it.
 
 ## Crates
 
