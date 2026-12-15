@@ -29,40 +29,56 @@ pub struct Outcome {
     /// Per period; `None` where the method gives no interval.
     pub intervals: Vec<Option<Interval>>,
     pub aal: f64,
+    /// The mean of the table, `Σ mean × rate`: what `aal` estimates.
+    pub aal_exact: f64,
     pub tau: f64,
     /// For the parametric model: whether a Pareto tail could be fitted.
     pub tail_fitted: Option<bool>,
+    /// The fitted model, for the parametric method.
+    pub fit: Option<Parametric>,
 }
 
 pub fn run(elt: Elt, s: &Settings) -> Outcome {
     let record = elt.seasons.len();
-    let (ylt, intervals, tail_fitted) = match s.model {
+    let aal_exact = elt.rows.iter().map(|r| r.mean * r.rate).sum();
+    let bootstrap_seed = s.seed ^ 0x5bd1_e995;
+    let none = || vec![None; s.periods.len()];
+    let (ylt, intervals, fit) = match s.model {
         Model::Resample => (
             simulate_resample(&elt, s.years, s.seed),
-            season_interval(&elt, &s.periods, s.reps, s.seed ^ 0x5bd1_e995),
+            if s.reps == 0 {
+                none()
+            } else {
+                season_interval(&elt, &s.periods, s.reps, bootstrap_seed)
+            },
             None,
         ),
         Model::Parametric => {
             let model = Parametric::fit(&elt);
-            let fitted = model.tail.is_some();
             (
                 simulate_parametric(&model, s.years, s.seed),
-                parametric_interval(&elt, &s.periods, s.reps, s.years_b, s.seed ^ 0x5bd1_e995)
-                    .into_iter()
-                    .map(Some)
-                    .collect(),
-                Some(fitted),
+                if s.reps == 0 {
+                    none()
+                } else {
+                    parametric_interval(&elt, &s.periods, s.reps, s.years_b, bootstrap_seed)
+                        .into_iter()
+                        .map(Some)
+                        .collect()
+                },
+                Some(model),
             )
         }
     };
     let curves = curves(&ylt, &s.periods, record);
     Outcome {
         aal: aal(&ylt),
+        aal_exact,
         tau: elt.tau,
+        tail_fitted: fit.as_ref().map(|m| m.tail.is_some()),
+        fit,
         curves,
         intervals,
         ylt,
         elt,
-        tail_fitted,
     }
 }

@@ -113,3 +113,24 @@ fn run_is_identical_across_thread_counts() {
         assert_eq!(at(1), at(8), "{model:?}");
     }
 }
+
+#[test]
+fn no_bootstrap_gives_no_interval() {
+    for model in [Model::Resample, Model::Parametric] {
+        let mut s = settings(model, 3000);
+        s.reps = 0;
+        let out = run(synthetic(14, 100, 30), &s);
+        assert!(out.intervals.iter().all(Option::is_none), "{model:?}");
+    }
+}
+
+#[test]
+fn parametric_outcome_reports_its_fit_and_the_exact_mean() {
+    let out = run(synthetic(14, 400, 50), &settings(Model::Parametric, 3000));
+    let fit = out.fit.as_ref().expect("the parametric fit");
+    assert!(fit.frequency.mean > 0.0 && fit.tail.is_some());
+    let exact: f64 = out.elt.rows.iter().map(|r| r.mean * r.rate).sum();
+    assert!((out.aal_exact - exact).abs() < 1e-9 * exact);
+    let resample = run(synthetic(14, 400, 50), &settings(Model::Resample, 3000));
+    assert!(resample.fit.is_none());
+}

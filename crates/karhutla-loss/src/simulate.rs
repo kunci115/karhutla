@@ -29,11 +29,12 @@ pub(crate) fn small_part(rng: &mut karhutla_hazard::SplitMix64, season: (f64, f6
     (season.0 + z * libm::sqrt(season.1)).max(0.0)
 }
 
-/// Runs `year` for each simulated year in chunks, each with its own stream.
+/// Runs `year(index, rng)` for each simulated year in chunks, each with its own
+/// stream.
 pub(crate) fn by_chunks(
     years: usize,
     seed: u64,
-    year: impl Fn(&mut karhutla_hazard::SplitMix64) -> YearRow + Sync,
+    year: impl Fn(usize, &mut karhutla_hazard::SplitMix64) -> YearRow + Sync,
 ) -> Ylt {
     use rayon::prelude::*;
     let chunks = years.div_ceil(CHUNK);
@@ -42,7 +43,7 @@ pub(crate) fn by_chunks(
         .map(|c| {
             let mut rng = dist::stream(seed, c as u64);
             let length = CHUNK.min(years - c * CHUNK);
-            (0..length).map(|_| year(&mut rng)).collect()
+            (0..length).map(|j| year(c * CHUNK + j, &mut rng)).collect()
         })
         .collect();
     Ylt {
@@ -50,17 +51,20 @@ pub(crate) fn by_chunks(
     }
 }
 
-/// Each simulated year is a historical season, picked uniformly: its large
-/// events keep company, as in the record, and each loss is drawn around its
-/// mean.
+/// Each simulated year is a historical season: its large events keep company,
+/// as in the record, and each loss is drawn around its mean. Every season is
+/// replayed the same number of times, so the number of years is rounded up to a
+/// multiple of the number of seasons. That keeps the curves from jumping with
+/// the seed where a return period falls on the edge of a step.
 pub fn simulate_resample(elt: &Elt, years: usize, seed: u64) -> Ylt {
     let mut by_season: Vec<Vec<usize>> = vec![Vec::new(); elt.seasons.len()];
     for &i in &elt.large {
         by_season[elt.season_index(elt.rows[i].year)].push(i);
     }
     let seasons = elt.seasons.len();
-    by_chunks(years, seed, |rng| {
-        let s = ((rng.next_f64() * seasons as f64) as usize).min(seasons - 1);
+    let years = years.div_ceil(seasons) * seasons;
+    by_chunks(years, seed, |index, rng| {
+        let s = index % seasons;
         let (mut max_event, mut total) = (0.0f64, 0.0);
         for &i in &by_season[s] {
             let r = &elt.rows[i];

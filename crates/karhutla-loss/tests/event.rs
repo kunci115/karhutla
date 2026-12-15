@@ -73,7 +73,8 @@ fn exposure_keeps_only_requested_cells_and_sums_duplicates() {
         row(-2.0, 110.05, "peat", 99.0),
     ];
     let e = Exposure::collect(rows, &keep, &vuln()).unwrap();
-    assert_eq!(e.at(a), [(0, 15.0), (1, 1.0)]);
+    // Classes are numbered alphabetically: other is 0, peat is 1.
+    assert_eq!(e.at(a), [(0, 1.0), (1, 15.0)]);
     assert!(e.at(b).is_empty());
 }
 
@@ -178,4 +179,63 @@ fn event_loss_does_not_depend_on_exposure_insertion_order() {
         1.0,
     );
     assert_eq!(one, two);
+}
+
+#[test]
+fn class_order_in_the_vulnerability_file_does_not_change_the_loss() {
+    let (a, b) = cells();
+    let keep = BTreeSet::from([a, b]);
+    let rows = vec![
+        row(-2.0, 110.0, "peat", 100.0),
+        row(-2.0, 110.0, "other", 50.0),
+        row(-2.0, 110.05, "other", 70.0),
+    ];
+    let one = vuln();
+    let two = Vulnerability::new(vec![
+        curve("other", &[(1.0, 0.2, 0.0)]),
+        curve("peat", &[(0.0, 0.0, 0.0), (1.0, 0.5, 0.2)]),
+    ])
+    .unwrap();
+    let mut footprint = vec![(a, 1.0), (b, 1.0)];
+    footprint.sort_by_key(|f| f.0);
+    let first = event_loss(
+        &footprint,
+        &Exposure::collect(rows.clone(), &keep, &one).unwrap(),
+        &one,
+        1.0,
+    );
+    let second = event_loss(
+        &footprint,
+        &Exposure::collect(rows, &keep, &two).unwrap(),
+        &two,
+        1.0,
+    );
+    assert_eq!(first, second);
+}
+
+#[test]
+fn exposure_refuses_positions_outside_the_globe() {
+    let keep = BTreeSet::new();
+    // Latitude and longitude swapped.
+    let e = Exposure::collect(vec![row(110.5, -2.1, "peat", 1.0)], &keep, &vuln())
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(e.contains("row 1") && e.contains("latitude"), "{e}");
+    assert!(Exposure::collect(vec![row(0.0, 181.0, "peat", 1.0)], &keep, &vuln()).is_err());
+}
+
+#[test]
+fn exposure_counts_rows_and_the_value_that_meets_a_footprint() {
+    let (a, _) = cells();
+    let keep = BTreeSet::from([a]);
+    let rows = vec![
+        row(-2.0, 110.0, "peat", 10.0),
+        row(-2.0, 110.0, "other", 5.0),
+        row(-2.0, 110.05, "peat", 99.0),
+    ];
+    let e = Exposure::collect(rows, &keep, &vuln()).unwrap();
+    let stats = e.stats();
+    assert_eq!((stats.rows, stats.rows_in_footprints), (3, 2));
+    assert_eq!(stats.value_in_footprints, 15.0);
 }

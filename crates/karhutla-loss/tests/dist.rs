@@ -62,8 +62,6 @@ fn beta_degenerate_cases_return_the_mean() {
     assert_eq!(beta_mean_sd(&mut r, 30.0, 0.0, 100.0), 30.0);
     assert_eq!(beta_mean_sd(&mut r, 0.0, 5.0, 100.0), 0.0);
     assert_eq!(beta_mean_sd(&mut r, 100.0, 5.0, 100.0), 100.0);
-    // A deviation too large for a Beta with this mean.
-    assert_eq!(beta_mean_sd(&mut r, 30.0, 60.0, 100.0), 30.0);
     assert_eq!(beta_mean_sd(&mut r, 30.0, 10.0, 0.0), 30.0);
 }
 
@@ -130,4 +128,18 @@ fn alias_frequencies_match_weights() {
             "{share} {w}"
         );
     }
+}
+
+#[test]
+fn beta_with_too_large_a_deviation_keeps_the_mean_and_the_range() {
+    // No Beta has mean 30 and deviation 60 on [0, 100]; the nearest one has the
+    // largest possible spread: nearly all or nothing, with the right mean.
+    let mut r = SplitMix64(8);
+    let xs: Vec<f64> = (0..N)
+        .map(|_| beta_mean_sd(&mut r, 99.0, 30.0, 100.0))
+        .collect();
+    assert!(xs.iter().all(|&x| (0.0..=100.0).contains(&x)));
+    let (m, v) = mean_var(&xs);
+    assert!((m - 99.0).abs() < 0.3, "{m}");
+    assert!(v.sqrt() > 5.0, "not a point mass: {v}");
 }

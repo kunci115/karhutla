@@ -54,25 +54,31 @@ pub fn gamma(rng: &mut SplitMix64, shape: f64) -> f64 {
     }
 }
 
+/// Natural log of a gamma draw. For a small shape the draw itself underflows,
+/// its log does not.
+fn gamma_log(rng: &mut SplitMix64, shape: f64) -> f64 {
+    if shape < 1.0 {
+        libm::log(gamma(rng, shape + 1.0)) + libm::log(open_unit(rng)) / shape
+    } else {
+        libm::log(gamma(rng, shape))
+    }
+}
+
 /// A value in `[0, max]` with the given mean and standard deviation, from a
-/// Beta distribution. When no Beta has that mean and deviation (or the
-/// deviation is zero), the mean itself.
+/// Beta distribution. When no Beta has that deviation for this mean, the
+/// largest possible one is used (nearly all or nothing, with the right mean).
+/// A zero deviation, a mean of 0 or `max`, or no range give the mean itself.
 pub fn beta_mean_sd(rng: &mut SplitMix64, mean: f64, sd: f64, max: f64) -> f64 {
     if !(max > 0.0 && sd > 0.0 && mean > 0.0 && mean < max) {
         return mean;
     }
     let m = mean / max;
-    let v = (sd / max) * (sd / max);
-    if v >= m * (1.0 - m) {
-        return mean;
-    }
+    // No Beta has a variance of m(1-m) or more; stay just under it.
+    let v = ((sd / max) * (sd / max)).min(0.99 * m * (1.0 - m));
     let common = m * (1.0 - m) / v - 1.0;
-    let a = gamma(rng, m * common);
-    let b = gamma(rng, (1.0 - m) * common);
-    if a + b <= 0.0 {
-        return mean;
-    }
-    max * a / (a + b)
+    let log_a = gamma_log(rng, m * common);
+    let log_b = gamma_log(rng, (1.0 - m) * common);
+    max / (1.0 + libm::exp(log_b - log_a))
 }
 
 /// Poisson: multiplication for small means, the PTRS rejection method of

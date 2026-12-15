@@ -166,8 +166,14 @@ fn run_loss(args: &RunArgs) -> Result<(), CliError> {
     if !(0.0..=1.0).contains(&args.damage_correlation) {
         return Err("--damage-correlation must be between 0 and 1".into());
     }
-    if args.periods.iter().any(|p| !p.is_finite() || *p <= 0.0) {
-        return Err("every return period must be a positive number of years".into());
+    if args.periods.iter().any(|p| !p.is_finite() || *p < 1.0) {
+        return Err("every return period must be at least 1 year".into());
+    }
+    if args.years < 1000 {
+        return Err("--years must be at least 1000, or the curves are not meaningful".into());
+    }
+    if args.large_per_season == 0 {
+        return Err("--large-per-season must be at least 1".into());
     }
     let loaded = args.input.load()?;
     loaded.require_snpp()?;
@@ -184,6 +190,13 @@ fn run_loss(args: &RunArgs) -> Result<(), CliError> {
     let vulnerability = read_vulnerability(&args.vulnerability)?;
     let exposure = read_exposure(&args.exposure, &footprint_cells, &vulnerability)?;
     drop(footprint_cells);
+    let coverage = exposure.stats();
+    if coverage.rows_in_footprints == 0 {
+        eprintln!(
+            "warning: no exposure row meets an event footprint ({} rows read), so every loss is zero",
+            coverage.rows
+        );
+    }
 
     let rho = args.damage_correlation;
     let events: Vec<_> = catalog
@@ -198,8 +211,10 @@ fn run_loss(args: &RunArgs) -> Result<(), CliError> {
             )
         })
         .collect();
-    let first = events.iter().map(|e| e.1).min().unwrap_or(0);
-    let last = events.iter().map(|e| e.1).max().unwrap_or(0);
+    // The record is the period the files cover, not the years that had a fire:
+    // a quiet year at either end is a season too. Give whole years of data.
+    let first = loaded.times.first().map_or(0, |t| event_year(*t));
+    let last = loaded.times.last().map_or(0, |t| event_year(*t));
     let with_loss = events.iter().filter(|e| e.2.mean > 0.0).count();
     let elt = Elt::build(events, first..=last, args.large_per_season)?;
 
@@ -282,12 +297,26 @@ fn run_loss(args: &RunArgs) -> Result<(), CliError> {
             "large_per_season": args.large_per_season,
             "bootstrap": settings.reps,
         },
+        "exposure": {
+            "rows": coverage.rows,
+            "rows_in_footprints": coverage.rows_in_footprints,
+            "value_in_footprints": coverage.value_in_footprints,
+        },
+        "parametric": outcome.fit.as_ref().map(|m| json!({
+            "frequency": { "mean": m.frequency.mean, "dispersion": m.frequency.dispersion },
+            "tail": m.tail.map(|t| json!({
+                "threshold": t.threshold, "shape": t.shape, "scale": t.scale,
+                "exceed_prob": t.exceed_prob,
+            })),
+            "body_events": m.body.len(),
+        })),
         "result": {
             "first_year": first, "last_year": last, "seasons": seasons,
             "events": event_count, "events_with_loss": with_loss,
             "large_events": outcome.elt.large.len(), "tau": outcome.tau,
             "tail_fitted": outcome.tail_fitted,
-            "aal": outcome.aal, "curves": curves,
+            "years_simulated": outcome.ylt.years.len(),
+            "aal": outcome.aal, "aal_exact": outcome.aal_exact, "curves": curves,
         },
     });
     std::fs::write(
@@ -296,7 +325,14 @@ fn run_loss(args: &RunArgs) -> Result<(), CliError> {
     )?;
     std::fs::write(
         out.join("report.md"),
-        markdown(&outcome, first, last, with_loss, event_count),
+        markdown(
+            &outcome,
+            first,
+            last,
+            with_loss,
+            event_count,
+            args.large_per_season,
+        ),
     )?;
     println!(
         "{event_count} events in {seasons} seasons, {with_loss} with a loss; average annual loss {}; written to {}",
@@ -306,31 +342,52 @@ fn run_loss(args: &RunArgs) -> Result<(), CliError> {
     Ok(())
 }
 
+/// Six significant digits at most, without a tail of digits that mean nothing.
+fn fmt(x: f64) -> String {
+    if x == 0.0 || !x.is_finite() {
+        return format!("{x}");
+    }
+    // Digits before the point, by comparison (no log needed).
+    let mut digits = 1_i32;
+    let mut limit = 10.0;
+    while x.abs() >= limit && digits < 300 {
+        digits += 1;
+        limit *= 10.0;
+    }
+    let decimals = (6 - digits).max(0) as usize;
+    format!("{x:.decimals$}")
+}
+
 fn markdown(
     o: &karhutla_loss::Outcome,
     first: i32,
     last: i32,
     with_loss: usize,
     events: usize,
+    large_per_season: usize,
 ) -> String {
     let mut s = String::from("# Loss curves\n\n");
     let _ = writeln!(
         s,
         "{events} events from {first} to {last}, {with_loss} with a loss. Losses are in the unit \
-         of the exposure file. Average annual loss: {}.\n",
-        o.aal
+         of the exposure file. Average annual loss: {} from {} simulated years (the mean of the \
+         event table is {}).\n",
+        fmt(o.aal),
+        o.ylt.years.len(),
+        fmt(o.aal_exact)
     );
     let _ = writeln!(
         s,
-        "Events with a mean loss below {} are condensed per season.\n",
-        o.tau
+        "Events with a mean loss below {} are condensed per season; at most {large_per_season} \
+         events per season on average are simulated one by one.\n",
+        fmt(o.tau)
     );
     s += "| Return period (years) | OEP | AEP | Beyond the record | OEP interval | AEP interval |\n|---|---|---|---|---|---|\n";
     for (c, i) in o.curves.iter().zip(&o.intervals) {
         let (oep, aep) = match i {
             Some(i) => (
-                format!("{} to {}", i.oep_lo, i.oep_hi),
-                format!("{} to {}", i.aep_lo, i.aep_hi),
+                format!("{} to {}", fmt(i.oep_lo), fmt(i.oep_hi)),
+                format!("{} to {}", fmt(i.aep_lo), fmt(i.aep_hi)),
             ),
             None => ("none".to_string(), "none".to_string()),
         };
@@ -338,14 +395,40 @@ fn markdown(
             s,
             "| {} | {} | {} | {} | {oep} | {aep} |",
             c.period,
-            c.oep,
-            c.aep,
+            fmt(c.oep),
+            fmt(c.aep),
             if c.beyond_record { "yes" } else { "no" }
         );
     }
     s += "\nA period beyond the record is not backed by data. With a few seasons the curve is a \
-          staircase with one step per season; a period that falls exactly on an edge of a step \
-          can move to the next step from one run to another.\n";
+          staircase with one step per season, and a return period near the record length reads \
+          the largest seasons.\n\n\
+          The intervals are 2.5% to 97.5% percentiles of a bootstrap over the seasons. They do \
+          not include the uncertainty of each event's damage, of the exposure or of the damage \
+          curves, and for the resample model their upper end cannot exceed the worst season, so \
+          near the record length they understate the upper uncertainty.\n";
+    if let Some(m) = &o.fit {
+        let _ = writeln!(
+            s,
+            "\nThe parametric model is fitted to the large events (above the condensing \
+             threshold), so its tail and its counts depend on `--large-per-season` (here \
+             {large_per_season}); the small events are condensed and drawn independently of \
+             the number of large events. Frequency: {:.1} large events a season, dispersion {:.2}.",
+            m.frequency.mean, m.frequency.dispersion
+        );
+        match m.tail {
+            Some(t) if t.shape >= 0.5 => {
+                let _ = writeln!(
+                    s,
+                    "The fitted tail has shape {:.2}: the variance of one event loss is \
+                     infinite, and the curves beyond the record are very uncertain.",
+                    t.shape
+                );
+            }
+            Some(_) => {}
+            None => s += "No tail could be fitted (fewer than 30 events above the threshold).\n",
+        }
+    }
     s
 }
 

@@ -82,11 +82,13 @@ impl Case {
             self.path("vulnerability.csv"),
             "--out".into(),
             self.path(out),
-            "--years".into(),
-            "3000".into(),
-            "--bootstrap".into(),
-            "50".into(),
         ]);
+        // Defaults for speed, unless the test sets them itself.
+        for (flag, value) in [("--years", "3000"), ("--bootstrap", "50")] {
+            if !extra.contains(&flag) {
+                args.extend([flag.to_string(), value.to_string()]);
+            }
+        }
         args.extend(extra.iter().map(ToString::to_string));
         let run = Command::new(env!("CARGO_BIN_EXE_karhutla"))
             .args(&args)
@@ -277,4 +279,99 @@ fn demo_exposure_covers_only_cells_with_a_footprint() {
     // The file runs through `loss run`.
     std::fs::copy(c.path("demo/exposure.csv"), c.path("exposure.csv")).unwrap();
     assert_eq!(c.run(&["all.csv"], "out", &[]).0, Some(0));
+}
+
+#[test]
+fn quiet_years_at_the_ends_of_the_record_count_as_seasons() {
+    let c = Case::new("quiet");
+    // Fires only in 2017; the files also hold low-confidence rows (dropped by
+    // the filter) in 2015 and 2019, which show that those years were observed.
+    let mut text = fires(2017..=2017);
+    for year in [2015, 2019] {
+        writeln!(
+            text,
+            "-9.5,100.5,330,0.4,0.4,{year}-03-01,0600,N,VIIRS,l,2,290,2.0,D,0"
+        )
+        .unwrap();
+    }
+    std::fs::write(c.path("sparse.csv"), text).unwrap();
+    let (code, message) = c.run(&["sparse.csv"], "out", &[]);
+    assert_eq!(code, Some(0), "{message}");
+    let report: serde_json::Value = serde_json::from_str(&c.read("out", "report.json")).unwrap();
+    assert_eq!(report["result"]["first_year"], 2015);
+    assert_eq!(report["result"]["last_year"], 2019);
+    assert_eq!(report["result"]["seasons"], 5);
+}
+
+#[test]
+fn nonsense_settings_are_refused() {
+    let c = Case::new("settings");
+    for (extra, expected) in [
+        (vec!["--years", "10"], "years"),
+        (vec!["--large-per-season", "0"], "large-per-season"),
+        (vec!["--periods", "0.5,10"], "period"),
+        (vec!["--damage-correlation", "2"], "damage-correlation"),
+    ] {
+        // Later flags override the defaults of the helper.
+        let (code, message) = c.run(&["all.csv"], "out", &extra);
+        assert_eq!(code, Some(2), "{extra:?}");
+        assert!(message.contains(expected), "{extra:?}: {message}");
+    }
+}
+
+#[test]
+fn without_a_bootstrap_the_interval_columns_are_empty() {
+    let c = Case::new("nobootstrap");
+    let (code, message) = c.run(&["all.csv"], "out", &["--bootstrap", "0"]);
+    assert_eq!(code, Some(0), "{message}");
+    for line in c.read("out", "curves.csv").lines().skip(1) {
+        assert!(line.ends_with(",,,,"), "{line}");
+    }
+}
+
+#[test]
+fn the_report_says_how_much_exposure_met_the_footprints() {
+    let c = Case::new("coverage");
+    let (code, message) = c.run(&["all.csv"], "out", &[]);
+    assert_eq!(code, Some(0), "{message}");
+    let report: serde_json::Value = serde_json::from_str(&c.read("out", "report.json")).unwrap();
+    assert_eq!(report["exposure"]["rows"], 8);
+    assert_eq!(report["exposure"]["rows_in_footprints"], 8);
+    assert!(report["exposure"]["value_in_footprints"].as_f64().unwrap() > 0.0);
+    assert!(report["result"]["aal_exact"].as_f64().unwrap() > 0.0);
+
+    // Positions that miss every footprint: a warning, not a silent zero.
+    std::fs::write(
+        c.path("exposure.csv"),
+        "lat,lon,class,value\n-8.0,115.0,peat,1000\n",
+    )
+    .unwrap();
+    let (code, message) = c.run(&["all.csv"], "far", &[]);
+    assert_eq!(code, Some(0), "{message}");
+    assert!(message.contains("no exposure row meets"), "{message}");
+
+    // Latitude and longitude swapped.
+    std::fs::write(
+        c.path("exposure.csv"),
+        "lat,lon,class,value\n110.5,-2.1,peat,1000\n",
+    )
+    .unwrap();
+    let (code, message) = c.run(&["all.csv"], "swapped", &[]);
+    assert_eq!(code, Some(2));
+    assert!(message.contains("swapped"), "{message}");
+}
+
+#[test]
+fn the_parametric_report_gives_the_fit() {
+    let c = Case::new("fit");
+    let (code, message) = c.run(
+        &["all.csv"],
+        "out",
+        &["--model", "parametric", "--large-per-season", "2"],
+    );
+    assert_eq!(code, Some(0), "{message}");
+    let report: serde_json::Value = serde_json::from_str(&c.read("out", "report.json")).unwrap();
+    assert!(report["parametric"]["frequency"]["mean"].as_f64().unwrap() > 0.0);
+    assert!(report["parametric"].get("tail").is_some());
+    assert_eq!(report["settings"]["large_per_season"], 2);
 }

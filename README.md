@@ -157,7 +157,7 @@ hotspots. Details are in
 
 A run on all 2012–2025 events with **invented** asset values (not real losses)
 takes about 5 seconds and 1.2 GB. The two models agree on the average annual
-loss (32.4 and 32.0 million units) and differ in the tail: 14 seasons give only
+loss (32.1 and 32.0 million units) and differ in the tail: 14 seasons give only
 14 distinct years, so periods longer than the record are flagged and only the
 fitted model can pass it, with wide intervals. Details are in
 [docs/validation-v0.4.md](docs/validation-v0.4.md).

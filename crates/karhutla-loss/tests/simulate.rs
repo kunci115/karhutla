@@ -47,8 +47,10 @@ fn average_total_converges_to_the_mean_season_total() {
     )
     .unwrap();
     assert_eq!(elt.large, [0, 1, 2]);
-    let n = 200_000;
-    let ylt = simulate_resample(&elt, n, 3);
+    // The number of years is rounded up to a multiple of the 3 seasons.
+    let ylt = simulate_resample(&elt, 200_000, 3);
+    let n = ylt.years.len();
+    assert_eq!(n, 200_001);
     let mean = ylt.years.iter().map(|y| y.total).sum::<f64>() / n as f64;
     let se = 20.0 / (n as f64).sqrt();
     assert!((mean - 85.0 / 3.0).abs() < 4.0 * se, "{mean}");
@@ -95,4 +97,50 @@ fn a_record_without_any_loss_gives_zero_years() {
     let elt = Elt::build(vec![ev("a", 2012, 0.0, 0.0)], 2012..=2013, 5).unwrap();
     let ylt = simulate_resample(&elt, 10, 1);
     assert!(ylt.years.iter().all(|y| y.total == 0.0 && y.n_large == 0));
+}
+
+#[test]
+fn every_season_is_replayed_the_same_number_of_times() {
+    let events: Vec<_> = (0..14)
+        .map(|i| ev(&format!("e{i}"), 2000 + i, 10.0 * f64::from(i + 1), 0.0))
+        .collect();
+    let elt = Elt::build(events, 2000..=2013, 20).unwrap();
+    // 14 seasons, 100,000 years rounded up to 100,002 = 7,143 of each.
+    let ylt = simulate_resample(&elt, 100_000, 1);
+    assert_eq!(ylt.years.len(), 100_002);
+    for i in 1..=14 {
+        let n = ylt
+            .years
+            .iter()
+            .filter(|y| y.total == 10.0 * f64::from(i))
+            .count();
+        assert_eq!(n, 7143, "season {i}");
+    }
+}
+
+#[test]
+fn curves_on_the_edge_of_a_step_do_not_depend_on_the_seed() {
+    // With fixed losses nothing is random but the order of the seasons.
+    let events: Vec<_> = (0..14)
+        .map(|i| ev(&format!("e{i}"), 2000 + i, 10.0 * f64::from(i + 1), 0.0))
+        .collect();
+    let elt = Elt::build(events, 2000..=2013, 20).unwrap();
+    let at = |seed| {
+        let ylt = simulate_resample(&elt, 100_000, seed);
+        karhutla_loss::curves(&ylt, &[2.0, 14.0], 14)
+            .iter()
+            .map(|c| c.aep)
+            .collect::<Vec<_>>()
+    };
+    let reference = at(1);
+    for seed in 2..8 {
+        assert_eq!(at(seed), reference, "seed {seed}");
+    }
+    // Periods are 2 and 14. Midway between the 7th and 8th season at 2 years
+    // (the median of 14 seasons), and just under the worst season (140) at 14.
+    assert!((reference[0] - 75.0).abs() < 0.1, "{reference:?}");
+    assert!(
+        reference[1] > 139.0 && reference[1] <= 140.0,
+        "{reference:?}"
+    );
 }

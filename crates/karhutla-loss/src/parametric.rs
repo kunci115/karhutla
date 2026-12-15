@@ -144,7 +144,7 @@ impl Parametric {
 /// comes on top.
 pub fn simulate_parametric(p: &Parametric, years: usize, seed: u64) -> Ylt {
     let seasons = p.small.len().max(1);
-    by_chunks(years, seed, |rng| {
+    by_chunks(years, seed, |_, rng| {
         let count = dist::neg_binomial(rng, p.frequency.mean, p.frequency.dispersion);
         let (mut max_event, mut total) = (0.0f64, 0.0);
         for _ in 0..count {

@@ -15,7 +15,7 @@ mod vulnerability;
 pub use curves::{aal, curves, CurvePoint};
 pub use elt::{Elt, EltRow};
 pub use event::{event_loss, EventLoss};
-pub use exposure::{Exposure, ExposureRow};
+pub use exposure::{Exposure, ExposureRow, ExposureStats};
 pub use interval::{parametric_interval, season_interval, Interval};
 pub use parametric::{fit_frequency, fit_tail, simulate_parametric, Frequency, Parametric, Tail};
 pub use run::{run, Model, Outcome, Settings};
