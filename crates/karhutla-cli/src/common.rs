@@ -11,8 +11,9 @@ pub type CliError = Box<dyn std::error::Error>;
 
 #[derive(Args)]
 pub struct InputArgs {
-    /// FIRMS VIIRS CSV file; repeat for several.
-    #[arg(long, required = true)]
+    /// FIRMS VIIRS CSV files, or a directory of them (every `.csv` inside).
+    /// Several may follow one `--input`, and the flag may repeat.
+    #[arg(long, required = true, num_args = 1..)]
     pub input: Vec<PathBuf>,
     /// Output directory.
     #[arg(long)]
@@ -82,6 +83,29 @@ pub fn area(detections: &[Detection]) -> BBox {
     area
 }
 
+/// The files named by `--input`: a directory stands for the `.csv` files in
+/// it, by name.
+pub fn input_files(given: &[PathBuf]) -> Result<Vec<PathBuf>, CliError> {
+    let mut files = Vec::new();
+    for path in given {
+        if !path.is_dir() {
+            files.push(path.clone());
+            continue;
+        }
+        let mut inside: Vec<PathBuf> = std::fs::read_dir(path)
+            .map_err(|e| format!("{}: {e}", path.display()))?
+            .filter_map(|entry| entry.ok().map(|e| e.path()))
+            .filter(|p| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("csv")))
+            .collect();
+        if inside.is_empty() {
+            return Err(format!("{}: no .csv file in this directory", path.display()).into());
+        }
+        inside.sort();
+        files.extend(inside);
+    }
+    Ok(files)
+}
+
 pub struct Loaded {
     pub detections: Vec<Detection>,
     pub report: FilterReport,
@@ -121,7 +145,7 @@ impl InputArgs {
     pub fn load(&self) -> Result<Loaded, CliError> {
         let mut all = Vec::new();
         let mut inputs = Vec::new();
-        for path in &self.input {
+        for path in &input_files(&self.input)? {
             all.extend(read_firms(path)?);
             inputs.push(hash(path)?);
         }

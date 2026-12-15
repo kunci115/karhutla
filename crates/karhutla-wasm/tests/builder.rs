@@ -157,3 +157,25 @@ fn cells_for_a_map_come_after_finish() {
     assert!((110.0..=110.1).contains(&first[1].as_f64().unwrap()));
     assert_eq!(first[2], 1);
 }
+
+#[test]
+fn days_without_data_come_from_the_options_only() {
+    // Rows cut around an area cannot show an outage, so nothing is guessed.
+    let plain = report("", [0, 1]);
+    assert!(plain["years"][0]["days_without_data"].is_null());
+    assert!(plain["data_gaps"].is_null());
+    let r = report(
+        r#"{"data_gaps":[{"first":"2015-03-03","last":"2015-03-05","days":3}]}"#,
+        [0, 1],
+    );
+    assert_eq!(r["years"][0]["days_without_data"], 0);
+    assert_eq!(r["years"][1]["days_without_data"], 3);
+    assert_eq!(r["data_gaps"][0]["days"], 3);
+    let e = Builder::new(
+        AREA,
+        r#"{"data_gaps":[{"first":"2015-03-09","last":"2015-03-05"}]}"#,
+    )
+    .err()
+    .unwrap();
+    assert!(e.contains("data_gaps"), "{e}");
+}

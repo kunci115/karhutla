@@ -78,6 +78,10 @@ fn writes_one_degree_tiles_and_an_index() {
     assert_eq!(index["last_year"], 2018);
     assert_eq!(index["rows"], 4);
     assert_eq!(index["tile_deg"], 1);
+    // Days with no row in any file, for the reports made from the tiles.
+    let gaps = index["data_gaps"].as_array().unwrap();
+    assert_eq!(gaps[0]["first"], "2015-01-01");
+    assert!(gaps.iter().all(|g| g["days"].as_u64().unwrap() >= 1));
     // Tiles are named by their south-west corner.
     let names: Vec<_> = index["tiles"]
         .as_object()

@@ -1,8 +1,8 @@
 //! The report of one area.
 use crate::{Area, ReportError};
 use karhutla_core::geo::{Cell, CELL_HA};
-use karhutla_core::Catalog;
-use serde::Serialize;
+use karhutla_core::{Catalog, UtcMinutes};
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::ops::RangeInclusive;
@@ -12,6 +12,8 @@ use std::ops::RangeInclusive;
 pub const SCHEMA: &str = "karhutla.area-report/1";
 
 const LARGEST: usize = 10;
+/// Below this many cells the report says the area is small.
+const SMALL_AREA_CELLS: usize = 20;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct AreaInfo {
@@ -41,6 +43,75 @@ pub struct YearRow {
     pub share_of_area: f64,
     /// The part inside the area of the largest of those events.
     pub largest_event_ha: f64,
+    /// Days of this year on which the input had no row anywhere. `None` when
+    /// that is not known (see [`AreaReport::set_data_gaps`]).
+    pub days_without_data: Option<u32>,
+}
+
+/// A run of days on which the input files had no row at all.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DataGap {
+    /// First and last day, `YYYY-MM-DD` (UTC).
+    pub first: String,
+    pub last: String,
+    pub days: u32,
+}
+
+fn day_of(date: &str) -> Result<i64, ReportError> {
+    UtcMinutes::parse(date, "0000")
+        .map(UtcMinutes::day)
+        .ok_or_else(|| {
+            ReportError::Data(format!("data_gaps: `{date}` is not a date like 2022-07-27"))
+        })
+}
+
+fn date_of(day: i64) -> String {
+    let (y, m, d, ..) = UtcMinutes(day * 1440).parts();
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+impl DataGap {
+    pub fn new(first: &str, last: &str) -> Result<Self, ReportError> {
+        let (a, b) = (day_of(first)?, day_of(last)?);
+        if a > b {
+            return Err(ReportError::Data(format!(
+                "data_gaps: {first} is after {last}"
+            )));
+        }
+        Ok(Self {
+            first: first.to_string(),
+            last: last.to_string(),
+            days: (b - a + 1) as u32,
+        })
+    }
+}
+
+/// The runs of days, from 1 January of the first year to 31 December of the
+/// last, that are not in `days_with_data` (days since 1970, as
+/// `UtcMinutes::day`). Give it the days of every row of whole-country files,
+/// before any filter: a day without a single row is then a day the satellite
+/// data is missing, not a quiet day.
+pub fn data_gaps(days_with_data: &BTreeSet<i64>, record: RangeInclusive<i32>) -> Vec<DataGap> {
+    let jan1 = |y: i32| day_of(&format!("{y:04}-01-01")).unwrap_or(0);
+    let (start, end) = (jan1(*record.start()), jan1(*record.end() + 1) - 1);
+    let mut gaps = Vec::new();
+    let mut open: Option<i64> = None;
+    for day in start..=end + 1 {
+        let missing = day <= end && !days_with_data.contains(&day);
+        match (open, missing) {
+            (None, true) => open = Some(day),
+            (Some(first), false) => {
+                gaps.push(DataGap {
+                    first: date_of(first),
+                    last: date_of(day - 1),
+                    days: (day - first) as u32,
+                });
+                open = None;
+            }
+            _ => {}
+        }
+    }
+    gaps
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -86,6 +157,8 @@ pub struct AreaReport {
     pub summary: Summary,
     pub return_periods: Vec<ReturnPeriod>,
     pub largest_events: Vec<EventRow>,
+    /// Days without any row in the input, when known.
+    pub data_gaps: Option<Vec<DataGap>>,
     pub caveats: Vec<String>,
 }
 
@@ -131,7 +204,16 @@ pub fn area_report(
         )));
     }
     let cells = area.cells()?;
+    if cells.is_empty() {
+        return Err(ReportError::Data(
+            "the area is smaller than one 375 m cell (no cell centre falls inside it), so there is nothing to report; use a larger area".into(),
+        ));
+    }
     let area_ha = cells.len() as f64 * CELL_HA;
+    // Cheap tests before the exact ones.
+    let bbox = area.bbox();
+    let (first_cell, last_cell) = (cells.first().copied(), cells.last().copied());
+    let (y0, y1) = (first_cell.map_or(0, |c| c.y), last_cell.map_or(0, |c| c.y));
 
     struct Year {
         detections: usize,
@@ -156,7 +238,7 @@ pub fn area_report(
 
     let mut months = [0; 12];
     for d in &catalog.detections {
-        if area.contains(d.lat, d.lon) {
+        if bbox.contains(d.lat, d.lon) && area.contains(d.lat, d.lon) {
             let (year, month, ..) = d.time.parts();
             months[(month - 1) as usize] += 1;
             if let Some(y) = by_year.get_mut(&(year as i32)) {
@@ -171,7 +253,7 @@ pub fn area_report(
             .footprint
             .iter()
             .copied()
-            .filter(|c| cells.contains(c))
+            .filter(|c| (y0..=y1).contains(&c.y) && cells.contains(c))
             .collect();
         if inside.is_empty() {
             continue;
@@ -212,6 +294,7 @@ pub fn area_report(
                     0.0
                 },
                 largest_event_ha: y.largest as f64 * CELL_HA,
+                days_without_data: None,
             }
         })
         .collect();
@@ -241,6 +324,20 @@ pub fn area_report(
         .collect();
 
     let b = area.bbox();
+    let mut caveats = vec![
+        "The footprint is the area covered by satellite hotspot detections. It is not burned area: against mapped burned area in Indonesia it was 2 to 3 times larger, and it still missed about a quarter of what burned.".to_string(),
+        "Clouds, smoke and smouldering peat fires can hide a fire from the satellite, so a year without detections is not proof of no fire.".into(),
+        format!(
+            "The record has {seasons} seasons. A return period longer than that is flagged and shows the worst season only."
+        ),
+        "Events are groups of hotspots close in space and time, not a count of separate fires. They are counted in the year they started (UTC). The area is cut into 375 m cells by their centres, so the size of a small area is off by up to a row of cells.".into(),
+    ];
+    if cells.len() < SMALL_AREA_CELLS {
+        caveats.push(format!(
+            "The area has only {} cells of 375 m. One hotspot covers two or more cells, so shares of this area are coarse; no hotspot inside does not mean no fire next to it.",
+            cells.len()
+        ));
+    }
     Ok(AreaReport {
         schema: SCHEMA,
         area: AreaInfo {
@@ -265,14 +362,8 @@ pub fn area_report(
         months,
         return_periods,
         largest_events: rows,
-        caveats: vec![
-            "The footprint is the area covered by satellite hotspot detections. It is not burned area.".into(),
-            "Clouds, smoke and smouldering peat fires can hide a fire from the satellite, so a year without detections is not proof of no fire.".into(),
-            format!(
-                "The record has {seasons} seasons. A return period longer than that is flagged and shows the worst season only."
-            ),
-            "Events are counted in the year they started (UTC). The area is cut into 375 m cells by their centres, so the size of a small area is off by up to a row of cells.".into(),
-        ],
+        data_gaps: None,
+        caveats,
     })
 }
 
@@ -321,6 +412,47 @@ pub fn burn_years(
 }
 
 impl AreaReport {
+    /// Records the days without any row in the input (from [`data_gaps`]):
+    /// fills `days_without_data` of every year and adds a caveat when there
+    /// are such days.
+    pub fn set_data_gaps(&mut self, gaps: Vec<DataGap>) -> Result<(), ReportError> {
+        let mut spans = Vec::new();
+        for g in &gaps {
+            let (a, b) = (day_of(&g.first)?, day_of(&g.last)?);
+            if a > b {
+                return Err(ReportError::Data(format!(
+                    "data_gaps: {} is after {}",
+                    g.first, g.last
+                )));
+            }
+            spans.push((a, b));
+        }
+        let mut total = 0;
+        for y in &mut self.years {
+            let first = day_of(&format!("{:04}-01-01", y.year))?;
+            let last = day_of(&format!("{:04}-01-01", y.year + 1))? - 1;
+            let days: i64 = spans
+                .iter()
+                .map(|&(a, b)| (b.min(last) - a.max(first) + 1).max(0))
+                .sum();
+            y.days_without_data = Some(days as u32);
+            total += days;
+        }
+        if total > 0 {
+            let longest = spans
+                .iter()
+                .zip(&gaps)
+                .max_by_key(|((a, b), _)| b - a)
+                .map(|(_, g)| format!("{} to {}", g.first, g.last))
+                .unwrap_or_default();
+            self.caveats.push(format!(
+                "The input files have no row anywhere on {total} days of the record (the longest run is {longest}). For files of a whole country that means the satellite data is missing: fire on those days is not in this report, and those years read lower than they were."
+            ));
+        }
+        self.data_gaps = Some(gaps);
+        Ok(())
+    }
+
     /// The report as a short Markdown page.
     pub fn to_markdown(&self) -> String {
         let mut s = format!(
@@ -338,7 +470,7 @@ impl AreaReport {
         );
         let _ = writeln!(
             s,
-            "Fire was detected in {} of {} years. Mean hotspot footprint: {:.1} ha a year.{}\n",
+            "Hotspots were detected in {} of {} years. Mean hotspot footprint: {:.1} ha a year.{}\n",
             self.summary.years_with_fire,
             self.record.seasons,
             self.summary.mean_annual_footprint_ha,
@@ -350,9 +482,15 @@ impl AreaReport {
                 None => String::new(),
             }
         );
-        s += "| Year | Detections | Events | Footprint (ha) | Share of area |\n|---|---|---|---|---|\n";
+        let gaps = self.data_gaps.is_some();
+        s += "| Year | Detections | Events | Footprint (ha) | Share of area |";
+        s += if gaps {
+            " Days without data |\n|---|---|---|---|---|---|\n"
+        } else {
+            "\n|---|---|---|---|---|\n"
+        };
         for y in &self.years {
-            let _ = writeln!(
+            let _ = write!(
                 s,
                 "| {} | {} | {} | {:.1} | {:.1}% |",
                 y.year,
@@ -361,6 +499,10 @@ impl AreaReport {
                 y.footprint_ha,
                 100.0 * y.share_of_area
             );
+            if let Some(d) = y.days_without_data.filter(|_| gaps) {
+                let _ = write!(s, " {d} |");
+            }
+            s += "\n";
         }
         s += "\n| Return period (years) | Footprint in a year (ha) | Largest event (ha) | Beyond the record |\n|---|---|---|---|\n";
         for r in &self.return_periods {

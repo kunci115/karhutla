@@ -149,3 +149,129 @@ fn refuses_bad_input() {
     assert_eq!(code, Some(2));
     assert!(message.contains("period"), "{message}");
 }
+
+#[test]
+fn input_takes_several_files_or_a_directory() {
+    let c = Case::new("inputs");
+    std::fs::create_dir_all(c.dir.join("firms")).unwrap();
+    for f in ["early.csv", "late.csv"] {
+        std::fs::copy(c.dir.join(f), c.dir.join("firms").join(f)).unwrap();
+    }
+    std::fs::write(c.dir.join("firms").join("notes.txt"), "not a csv").unwrap();
+    assert_eq!(
+        c.run(&["early.csv", "late.csv"], "area.geojson", "a", &[])
+            .0,
+        Some(0)
+    );
+    // One --input with two values, and one --input with a directory.
+    let run = |args: &[String]| {
+        Command::new(env!("CARGO_BIN_EXE_karhutla"))
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let base = |out: &str| {
+        vec![
+            "report".to_string(),
+            "--area".into(),
+            c.path("area.geojson"),
+            "--out".into(),
+            c.path(out),
+        ]
+    };
+    let mut two = base("b");
+    two.extend(["--input".into(), c.path("late.csv"), c.path("early.csv")]);
+    assert!(run(&two).status.success());
+    let mut dir = base("c");
+    dir.extend(["--input".into(), c.path("firms")]);
+    let out = run(&dir);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    for other in ["b", "c"] {
+        assert_eq!(
+            c.read("a", "report.json"),
+            c.read(other, "report.json"),
+            "{other}"
+        );
+    }
+    // A directory without CSV files is an error that names it.
+    std::fs::create_dir_all(c.dir.join("empty")).unwrap();
+    let mut none = base("d");
+    none.extend(["--input".into(), c.path("empty")]);
+    let out = run(&none);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("empty"));
+}
+
+#[test]
+fn the_report_lists_days_without_data_and_cells_for_a_map() {
+    let c = Case::new("gaps");
+    let (code, message) = c.run(&["early.csv", "late.csv"], "area.geojson", "out", &[]);
+    assert_eq!(code, Some(0), "{message}");
+    let r: serde_json::Value = serde_json::from_str(&c.read("out", "report.json")).unwrap();
+    // 2015 has rows on two days only.
+    assert_eq!(r["years"][1]["days_without_data"], 363);
+    assert_eq!(r["data_gaps"][0]["first"], "2014-01-01");
+    let cells = c.read("out", "cells.csv");
+    let mut lines = cells.lines();
+    assert_eq!(lines.next(), Some("lat,lon,years"));
+    let first: Vec<&str> = lines.next().unwrap().split(',').collect();
+    assert_eq!(first.len(), 3);
+    assert_eq!(first[2], "1");
+
+    // Rasters are not used by this command, so naming one is an error.
+    let (code, message) = c.run(&["early.csv"], "area.geojson", "x", &["--peat", "p.tif"]);
+    assert_eq!(code, Some(2));
+    assert!(message.contains("--peat"), "{message}");
+}
+
+#[test]
+fn a_report_per_feature_links_events_once() {
+    let c = Case::new("features");
+    std::fs::write(
+        c.dir.join("two.geojson"),
+        format!(
+            r#"{{"type":"FeatureCollection","features":[{AREA},
+            {{"type":"Feature","properties":{{"name":"Blok, \"B\""}},"geometry":{{"type":"Polygon","coordinates":[[[111.95,-3.55],[112.05,-3.55],[112.05,-3.45],[111.95,-3.45],[111.95,-3.55]]]}}}},
+            {{"type":"Feature","properties":{{}},"geometry":{{"type":"Polygon","coordinates":[[[110.0501,-2.0501],[110.0502,-2.0501],[110.0502,-2.0500],[110.0501,-2.0500],[110.0501,-2.0501]]]}}}}]}}"#
+        ),
+    )
+    .unwrap();
+    let (code, message) = c.run(
+        &["early.csv", "late.csv"],
+        "two.geojson",
+        "out",
+        &["--per-feature"],
+    );
+    assert_eq!(code, Some(0), "{message}");
+    let lines: Vec<serde_json::Value> = c
+        .read("out", "reports.jsonl")
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 3);
+    assert_eq!(lines[0]["feature"], 0);
+    assert_eq!(lines[0]["report"]["area"]["name"], "Blok A");
+    assert_eq!(lines[0]["report"]["summary"]["years_with_fire"], 2);
+    assert_eq!(lines[1]["report"]["summary"]["worst_year"], 2016);
+    // The third is smaller than a cell: an error for that feature, not for the run.
+    assert!(lines[2]["error"].as_str().unwrap().contains("smaller"));
+    assert!(lines[2]["report"].is_null());
+    let csv = c.read("out", "summary.csv");
+    let rows: Vec<&str> = csv.lines().collect();
+    assert_eq!(rows[0], "feature,name,area_ha,seasons,years_with_fire,mean_annual_footprint_ha,worst_year,worst_year_footprint_ha,error");
+    assert!(rows[1].starts_with("0,Blok A,"));
+    assert!(rows[2].starts_with("1,\"Blok, \"\"B\"\"\","), "{}", rows[2]);
+    assert!(rows[3].starts_with("2,,") && rows[3].contains("smaller"));
+    // The single report of the same collection still merges the features.
+    assert_eq!(
+        c.run(&["early.csv", "late.csv"], "two.geojson", "one", &[])
+            .0,
+        Some(0)
+    );
+    let one: serde_json::Value = serde_json::from_str(&c.read("one", "report.json")).unwrap();
+    assert_eq!(one["summary"]["years_with_fire"], 3);
+}

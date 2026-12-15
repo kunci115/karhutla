@@ -15,8 +15,8 @@ const HEADER: &str =
 
 #[derive(clap::Args)]
 pub struct Args {
-    /// FIRMS VIIRS CSV file (S-NPP); repeat for several.
-    #[arg(long, required = true)]
+    /// FIRMS VIIRS CSV files (S-NPP), or a directory of them.
+    #[arg(long, required = true, num_args = 1..)]
     input: Vec<PathBuf>,
     /// Output directory: index.json and tiles/<name>.csv.gz.
     #[arg(long)]
@@ -62,7 +62,7 @@ fn line(d: &Detection, out: &mut String) {
 pub fn run(args: &Args) -> Result<(), CliError> {
     let mut rows = Vec::new();
     let mut inputs = Vec::new();
-    for path in &args.input {
+    for path in &crate::common::input_files(&args.input)? {
         rows.extend(read_firms(path)?);
         inputs.push(hash(path)?);
     }
@@ -81,6 +81,9 @@ pub fn run(args: &Args) -> Result<(), CliError> {
         return Err("the input has no detections".into());
     };
     rows.sort_by(canonical_cmp);
+    let days = rows.iter().map(|d| d.time.day()).collect();
+    let record = first.parts().0 as i32..=last.parts().0 as i32;
+    let gaps = karhutla_report::data_gaps(&days, record);
 
     let mut tiles: BTreeMap<String, String> = BTreeMap::new();
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
@@ -118,6 +121,7 @@ pub fn run(args: &Args) -> Result<(), CliError> {
         "last_year": last.parts().0,
         "rows": rows.len(),
         "tile_deg": 1,
+        "data_gaps": gaps,
         "tiles": listed,
         "inputs": inputs,
     });

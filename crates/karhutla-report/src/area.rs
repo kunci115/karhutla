@@ -128,6 +128,35 @@ impl Area {
         Ok(Self { name, polygons })
     }
 
+    /// Each feature of a FeatureCollection as its own area, in file order,
+    /// with its own `name`. Anything else is one area, as in `from_geojson`.
+    pub fn features(text: &str) -> Result<Vec<Self>, ReportError> {
+        let v: Value = serde_json::from_str(text)
+            .map_err(|e| ReportError::Data(format!("the area is not valid GeoJSON: {e}")))?;
+        if v["type"].as_str() != Some("FeatureCollection") {
+            return Ok(vec![Self::from_geojson(text)?]);
+        }
+        let list = v["features"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        if list.is_empty() {
+            return fail("the area has no polygon");
+        }
+        list.iter()
+            .enumerate()
+            .map(|(i, f)| {
+                let (mut polygons, mut name) = (Vec::new(), None);
+                collect(f, &mut polygons, &mut name)
+                    .map_err(|e| ReportError::Data(format!("feature {i}: {e}")))?;
+                if polygons.is_empty() {
+                    return fail(format!("feature {i}: the area has no polygon"));
+                }
+                Ok(Self { name, polygons })
+            })
+            .collect()
+    }
+
     pub fn contains(&self, lat: f64, lon: f64) -> bool {
         self.polygons.iter().any(|rings| {
             inside(&rings[0], lat, lon) && !rings[1..].iter().any(|h| inside(h, lat, lon))

@@ -6,7 +6,7 @@
 use karhutla_core::{BBox, Detection, Satellite, UtcMinutes};
 use karhutla_events::{filter, track, FilterConfig, SpaceTimeLinker};
 use karhutla_io::read_firms_from;
-use karhutla_report::{area_report, burn_years, Area};
+use karhutla_report::{area_report, burn_years, Area, DataGap};
 use serde::Deserialize;
 use serde_json::json;
 use wasm_bindgen::prelude::*;
@@ -27,6 +27,17 @@ struct Options {
     /// First and last year the data covers, when the rows alone cannot show
     /// it (tiles cut around an area). Without it the rows decide.
     record: Option<(i32, i32)>,
+    /// Days on which the whole data set has no row, as `karhutla tiles`
+    /// writes them in its index: `[{"first": "2022-07-27", "last": "2022-08-10"}]`.
+    /// Rows cut around an area cannot show them, so without this the report
+    /// leaves `days_without_data` empty.
+    data_gaps: Option<Vec<GapOption>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct GapOption {
+    first: String,
+    last: String,
 }
 
 impl Default for Options {
@@ -38,11 +49,13 @@ impl Default for Options {
             keep_low_confidence: false,
             margin_deg: None,
             record: None,
+            data_gaps: None,
         }
     }
 }
 
 pub struct Builder {
+    gaps: Option<Vec<DataGap>>,
     area: Area,
     options: Options,
     near: Option<BBox>,
@@ -60,7 +73,7 @@ fn round5(x: f64) -> f64 {
 impl Builder {
     /// `area_geojson` is a Polygon or MultiPolygon. `options_json` is a JSON
     /// object, or empty for the defaults: `periods`, `radius_m`, `gap_days`,
-    /// `keep_low_confidence`, `margin_deg`.
+    /// `keep_low_confidence`, `margin_deg`, `record`, `data_gaps`.
     pub fn new(area_geojson: &str, options_json: &str) -> Result<Self, String> {
         let area = Area::from_geojson(area_geojson).map_err(|e| e.to_string())?;
         let options: Options = if options_json.trim().is_empty() {
@@ -85,6 +98,15 @@ impl Builder {
                 return Err("options: record must be [first year, last year]".into());
             }
         }
+        let gaps = match &options.data_gaps {
+            None => None,
+            Some(list) => Some(
+                list.iter()
+                    .map(|g| DataGap::new(&g.first, &g.last))
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|e| format!("options: {e}"))?,
+            ),
+        };
         let near = match options.margin_deg {
             None => None,
             Some(m) if m.is_finite() && m >= 0.0 => {
@@ -99,6 +121,7 @@ impl Builder {
             Some(_) => return Err("options: margin_deg must be zero or more degrees".into()),
         };
         Ok(Self {
+            gaps,
             area,
             options,
             near,
@@ -166,8 +189,13 @@ impl Builder {
             }
             None => seen,
         };
-        let report = area_report(&self.area, &catalog, record.clone(), &self.options.periods)
+        let mut report = area_report(&self.area, &catalog, record.clone(), &self.options.periods)
             .map_err(|e| e.to_string())?;
+        if let Some(gaps) = &self.gaps {
+            report
+                .set_data_gaps(gaps.clone())
+                .map_err(|e| e.to_string())?;
+        }
         let cells = burn_years(&self.area, &catalog, record).map_err(|e| e.to_string())?;
         let rows: Vec<(f64, f64, u32)> = cells
             .iter()

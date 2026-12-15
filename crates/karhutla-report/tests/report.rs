@@ -248,3 +248,100 @@ fn burn_years_counts_the_years_each_cell_was_under_hotspots() {
     let short = karhutla_report::burn_years(&area, &catalog, 2015..=2015).unwrap();
     assert!(short.iter().all(|c| c.years == 1));
 }
+
+#[test]
+fn an_area_smaller_than_a_cell_is_refused() {
+    // About 10 m across: no cell centre falls inside.
+    let tiny = r#"{"type":"Polygon","coordinates":[[[110.0501,-2.0501],[110.0502,-2.0501],[110.0502,-2.0500],[110.0501,-2.0500],[110.0501,-2.0501]]]}"#;
+    let area = Area::from_geojson(tiny).unwrap();
+    let catalog = track(&[detection(-2.05, 110.05, "2015-09-01")], &linker());
+    let e = area_report(&area, &catalog, 2015..=2015, &[2.0]).unwrap_err();
+    assert!(e.to_string().contains("smaller than one 375 m cell"), "{e}");
+}
+
+#[test]
+fn a_small_area_says_so() {
+    // About 1.1 km across: fewer than 20 cells.
+    let small = r#"{"type":"Polygon","coordinates":[[[110.05,-2.06],[110.06,-2.06],[110.06,-2.05],[110.05,-2.05],[110.05,-2.06]]]}"#;
+    let area = Area::from_geojson(small).unwrap();
+    let catalog = track(&[detection(-2.055, 110.055, "2015-09-01")], &linker());
+    let r = area_report(&area, &catalog, 2015..=2015, &[2.0]).unwrap();
+    assert!(r.area.cells > 0 && r.area.cells < 20);
+    assert!(r
+        .caveats
+        .iter()
+        .any(|c| c.contains("has only") && c.contains("cells")));
+    // The large test square has no such line.
+    let big = area_report(
+        &Area::from_geojson(SQUARE).unwrap(),
+        &catalog,
+        2015..=2015,
+        &[2.0],
+    )
+    .unwrap();
+    assert!(!big.caveats.iter().any(|c| c.contains("has only")));
+    // Every report says how the footprint compares with burned area.
+    assert!(big.caveats.iter().any(|c| c.contains("2 to 3 times")));
+}
+
+#[test]
+fn days_without_any_row_are_found_and_shown_per_year() {
+    use karhutla_report::data_gaps;
+    let day = |date: &str| UtcMinutes::parse(date, "0000").unwrap().day();
+    // 2015 has data on every day but 3 to 5 March; 2016 only on 1 January.
+    let mut days: std::collections::BTreeSet<i64> =
+        (day("2015-01-01")..=day("2016-01-01")).collect();
+    for d in day("2015-03-03")..=day("2015-03-05") {
+        days.remove(&d);
+    }
+    let gaps = data_gaps(&days, 2015..=2016);
+    assert_eq!(gaps.len(), 2);
+    assert_eq!(
+        (gaps[0].first.as_str(), gaps[0].last.as_str(), gaps[0].days),
+        ("2015-03-03", "2015-03-05", 3)
+    );
+    assert_eq!(
+        (gaps[1].first.as_str(), gaps[1].last.as_str(), gaps[1].days),
+        ("2016-01-02", "2016-12-31", 365)
+    );
+
+    let catalog = track(&[detection(-2.05, 110.05, "2015-09-01")], &linker());
+    let area = Area::from_geojson(SQUARE).unwrap();
+    let mut r = area_report(&area, &catalog, 2015..=2016, &[2.0]).unwrap();
+    assert_eq!(r.years[0].days_without_data, None);
+    let before = r.caveats.len();
+    r.set_data_gaps(gaps).unwrap();
+    assert_eq!(r.years[0].days_without_data, Some(3));
+    assert_eq!(r.years[1].days_without_data, Some(365));
+    assert_eq!(r.data_gaps.as_ref().unwrap().len(), 2);
+    assert_eq!(r.caveats.len(), before + 1);
+    assert!(r.to_markdown().contains("Days without data"));
+
+    // A gap across new year is split between the years.
+    let mut r = area_report(&area, &catalog, 2015..=2016, &[2.0]).unwrap();
+    r.set_data_gaps(vec![karhutla_report::DataGap::new(
+        "2015-12-30",
+        "2016-01-02",
+    )
+    .unwrap()])
+        .unwrap();
+    assert_eq!(r.years[0].days_without_data, Some(2));
+    assert_eq!(r.years[1].days_without_data, Some(2));
+    assert!(karhutla_report::DataGap::new("2016-01-02", "2015-12-30").is_err());
+    assert!(karhutla_report::DataGap::new("soon", "2015-12-30").is_err());
+}
+
+#[test]
+fn features_can_be_read_one_by_one() {
+    let two = format!(
+        r#"{{"type":"FeatureCollection","features":[{SQUARE},
+        {{"type":"Feature","properties":{{"name":"Blok B","id":7}},"geometry":{{"type":"Polygon","coordinates":[[[111.0,-3.1],[111.1,-3.1],[111.1,-3.0],[111.0,-3.0],[111.0,-3.1]]]}}}}]}}"#
+    );
+    let areas = Area::features(&two).unwrap();
+    assert_eq!(areas.len(), 2);
+    assert_eq!(areas[0].name.as_deref(), Some("Blok A"));
+    assert_eq!(areas[1].name.as_deref(), Some("Blok B"));
+    assert!(areas[1].contains(-3.05, 111.05) && !areas[1].contains(-2.05, 110.05));
+    // A bare geometry is one area.
+    assert_eq!(Area::features(SQUARE).unwrap().len(), 1);
+}
