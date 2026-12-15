@@ -118,6 +118,7 @@ karhutla loss run --input 2012.csv --input 2013.csv ... \
 # Fire history of one area: report.json (schema karhutla.area-report/1), report.md
 karhutla report --input firms/ --area area.geojson --out out/
 karhutla report --input firms/ --area concessions.geojson --per-feature --out out/
+karhutla report --input firms/ --area plots.geojson --per-feature --since 2021 --out out/   # years with fire since 2021
 # Add --peat peat.tif to either: the share of the area and of the footprint on peat
 # An example exposure with invented values, only where events burned
 karhutla loss demo-exposure --input ... --peat peat.tif \
