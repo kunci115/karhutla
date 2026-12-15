@@ -21,7 +21,7 @@ The crates are not on crates.io yet; depend on them by git.
 ## Online data
 
 `karhutla tiles` cuts FIRMS files into gzip CSV squares of one degree plus an
-`index.json` (schema `karhutla.tiles/1`: years covered, `data_gaps`, rows and bytes per
+`index.json` (schema `karhutla.tiles/1`: years covered, `last_day`, `data_gaps`, rows and bytes per
 square). The demo fetches `data/tiles/<S03_E113>.csv.gz` for the squares around
 an area and passes `record: [first_year, last_year]` and `data_gaps` from the index, because
 the rows near an area do not show quiet years.
@@ -59,6 +59,7 @@ example is the doctest in `crates/karhutla-loss/src/lib.rs`.
 - Results are deterministic: same inputs, seed and settings give identical bytes
   at any thread count. Do not add `std` `exp`, `ln` or `powf` (use `libm`).
 - Demo loss values are invented, not real losses.
+- `tiles --extra-input` adds files whose box holds neighbouring countries: only rows in 0.1° cells that have a hotspot in `--input` are kept.
 - `hazard backtest --until-data-end` scores a year that is still running up to
   the last day of data. `scripts/fetch_firms_api.sh` fetches a period that has no
   yearly file yet (needs a free FIRMS MAP_KEY in `~/.firms_map_key`).

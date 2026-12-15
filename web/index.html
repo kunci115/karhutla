@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>karhutla: where have fire hotspots been detected?</title>
-<meta name="description" content="Pick a place in Indonesia on the map and see its record of satellite fire hotspots, 2012 to 2025. Computed in your browser.">
+<meta name="description" content="Pick a place in Indonesia on the map and see its record of satellite fire hotspots, 2012 to 2026. Computed in your browser.">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <link rel="stylesheet" href="app.css">
 </head>
@@ -23,7 +23,7 @@
   <div class="work">
     <form id="form" class="panel" novalidate>
       <h1 data-t="title">Where have fire hotspots been detected?</h1>
-      <p class="lead" data-t="lead">Pick a place in Indonesia. You get its record of satellite fire hotspots, 2012 to 2025.</p>
+      <p class="lead" data-t="lead">Pick a place in Indonesia. You get its record of satellite fire hotspots, 2012 to 2026.</p>
 
       <div class="step">
         <p class="step-n">1</p>
@@ -74,6 +74,7 @@
   <div id="result" hidden>
     <section>
       <p id="headline" class="headline"></p>
+      <p class="hint" id="partial-hint" hidden></p>
       <p class="hint" data-t="burned">Hectares under hotspots are not burned area. Checked against mapped burned area in Indonesia they were 2 to 3 times larger, and still missed about a quarter of what burned.</p>
       <div class="figures" aria-label="Summary">
         <div><p class="label" data-t="f-area">Size of the place</p><p class="figure" id="f-area"></p></div>

@@ -10,6 +10,7 @@ Nothing here is committed; everything lands in `data/`.
 | Peat-ML peatland fraction, ~5 arc-minutes ([Zenodo 5794336](https://zenodo.org/records/5794336)) | `scripts/prepare_peat.sh` | CC BY 4.0 | none |
 | ESA WorldCover 2020 v100 | `scripts/prepare_landcover.sh` | CC BY 4.0 | none |
 | FIRMS VIIRS 375 m, S-NPP, every year 2012–2025 (hazard model) | `scripts/fetch_history.sh` | NASA open data; cite FIRMS | none |
+| FIRMS VIIRS 375 m, S-NPP, the current year from the area API (standard processing, then near real time) | `scripts/fetch_firms_api.sh` | NASA open data; cite FIRMS | free MAP_KEY in `~/.firms_map_key` |
 | CHIRPS v2.0 monthly rainfall, subset by the [IRI Data Library](https://iridl.ldeo.columbia.edu) | `scripts/fetch_rain.sh` | public domain | none |
 | ERA5 from [ARCO-ERA5](https://github.com/google-research/arco-era5), for vapour pressure deficit and wind | `scripts/fetch_weather.sh` | Copernicus licence; credit ECMWF/Copernicus | none |
 | Daily ERA5 wind, July to November, from [ARCO-ERA5](https://github.com/google-research/arco-era5) (spread model) | `scripts/fetch_wind.sh` | Copernicus licence; credit ECMWF/Copernicus | none |

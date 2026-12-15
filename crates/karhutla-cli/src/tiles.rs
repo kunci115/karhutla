@@ -18,6 +18,12 @@ pub struct Args {
     /// FIRMS VIIRS CSV files (S-NPP), or a directory of them.
     #[arg(long, required = true, num_args = 1..)]
     input: Vec<PathBuf>,
+    /// More S-NPP files, such as a recent period from the FIRMS area API whose
+    /// box also holds neighbouring countries. Only rows in a 0.1° cell that
+    /// has a hotspot in the `--input` files are kept; the number dropped is in
+    /// `index.json` as `extra_rows_dropped`.
+    #[arg(long, num_args = 1..)]
+    extra_input: Vec<PathBuf>,
     /// Output directory: index.json and tiles/<name>.csv.gz.
     #[arg(long)]
     out: PathBuf,
@@ -64,6 +70,29 @@ pub fn run(args: &Args) -> Result<(), CliError> {
     let mut inputs = Vec::new();
     for path in &crate::common::input_files(&args.input)? {
         rows.extend(read_firms(path)?);
+        inputs.push(hash(path)?);
+    }
+    let known: std::collections::HashSet<(i32, i32)> = rows
+        .iter()
+        .map(|d| ((d.lat * 10.0).floor() as i32, (d.lon * 10.0).floor() as i32))
+        .collect();
+    let mut dropped = 0;
+    for path in &crate::common::input_files(&args.extra_input)? {
+        let extra = read_firms(path)?;
+        if let Some(d) = extra.iter().find(|d| d.satellite != Satellite::SNpp) {
+            return Err(format!(
+                "tiles are S-NPP only, and {} also has satellite {}",
+                path.display(),
+                d.satellite.code()
+            )
+            .into());
+        }
+        let before = rows.len();
+        let offered = extra.len();
+        rows.extend(extra.into_iter().filter(|d| {
+            known.contains(&((d.lat * 10.0).floor() as i32, (d.lon * 10.0).floor() as i32))
+        }));
+        dropped += offered - (rows.len() - before);
         inputs.push(hash(path)?);
     }
     inputs.sort_by(|a, b| (&a.sha256, &a.file_name).cmp(&(&b.sha256, &b.file_name)));
@@ -121,6 +150,8 @@ pub fn run(args: &Args) -> Result<(), CliError> {
         "last_year": last.parts().0,
         "rows": rows.len(),
         "tile_deg": 1,
+        "last_day": last.to_iso()[..10],
+        "extra_rows_dropped": dropped,
         "data_gaps": gaps,
         "tiles": listed,
         "inputs": inputs,

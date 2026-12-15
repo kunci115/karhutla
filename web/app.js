@@ -28,6 +28,7 @@ const TEXT = {
     "often-hint": (n) => `Read from the ${n} years of record only. It is not a forecast.`,
     burned: "Hectares under hotspots are not burned area. Checked against mapped burned area in Indonesia they were 2 to 3 times larger, and still missed about a quarter of what burned.",
     "gap-hint": "* The satellite data is missing on some days of this year, so it reads lower than it was.",
+    partial: (year, date) => `The data for ${year} end on ${date}, so ${year} is incomplete and its numbers read low. The yearly files are published after a year is over.`,
     csv: "Download table (CSV)", link: "Copy link to this place", copied: "Link copied", print: "Print",
     largest: "Largest hotspot groups", "th-first": "First seen", "th-last": "Last seen", "th-inside": "Inside the place (ha)",
     "largest-hint": "A group is hotspots close in space and time. It can be one fire or several that ran together.",
@@ -69,6 +70,7 @@ const TEXT = {
     "often-hint": (n) => `Dibaca hanya dari ${n} tahun catatan data. Ini bukan prakiraan.`,
     burned: "Hektare yang tercakup titik panas bukan luas terbakar. Dibandingkan dengan peta luas terbakar di Indonesia, angkanya 2 sampai 3 kali lebih besar, dan tetap melewatkan sekitar seperempat dari yang terbakar.",
     "gap-hint": "* Data satelit hilang pada beberapa hari di tahun ini, jadi angkanya lebih rendah dari yang sebenarnya.",
+    partial: (year, date) => `Data ${year} berakhir pada ${date}, jadi ${year} belum lengkap dan angkanya terbaca rendah. File tahunan terbit setelah tahunnya selesai.`,
     csv: "Unduh tabel (CSV)", link: "Salin tautan tempat ini", copied: "Tautan disalin", print: "Cetak",
     largest: "Kelompok titik panas terbesar", "th-first": "Pertama terlihat", "th-last": "Terakhir terlihat", "th-inside": "Di dalam wilayah (ha)",
     "largest-hint": "Satu kelompok adalah titik-titik panas yang berdekatan dalam jarak dan waktu. Bisa satu kebakaran, bisa beberapa yang menyatu.",
@@ -108,7 +110,8 @@ let lang = (navigator.language || "en").toLowerCase().startsWith("id") ? "id" : 
 let lastJson = null;
 let lastReport = null;
 let lastCells = null;
-let record = "2012 to 2025";
+let record = "2012 to 2026";
+let partialNote = null;
 let idle = true;
 const t = () => TEXT[lang];
 
@@ -446,6 +449,9 @@ function render(r, cells) {
   const gapDays = r.years.reduce((sum, y) => sum + (y.days_without_data || 0), 0);
   $("gap-hint").hidden = gapDays === 0;
   $("often-hint").textContent = t()["often-hint"](r.record.seasons);
+  const note = partialNote && partialNote.year === r.record.last_year ? t().partial(partialNote.year, partialNote.date) : "";
+  $("partial-hint").textContent = note;
+  $("partial-hint").hidden = note === "";
   // A period longer than the record would only repeat the worst year.
   fill("t-periods", r.return_periods.filter((p) => !p.beyond_record).map((p) => [
     [t().years(p.period)], [ha(p.footprint_ha), "num"],
@@ -476,6 +482,7 @@ form.addEventListener("submit", async (event) => {
     const options = { margin_deg: margin };
     let rows = 0;
     let builder;
+    partialNote = null;
     if (files.length > 0) {
       builder = new AreaReportBuilder(area, JSON.stringify(options));
       for (const [i, file] of files.entries()) {
@@ -487,6 +494,10 @@ form.addEventListener("submit", async (event) => {
       const index = await indexReady;
       if (!index) throw new Error(t().errData);
       options.record = [index.first_year, index.last_year];
+      if (index.last_day && index.last_day < `${index.last_year}-12-31`) {
+        const when = new Date(`${index.last_day}T00:00:00Z`).toLocaleDateString(lang, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+        partialNote = { year: index.last_year, date: when };
+      }
       if (index.data_gaps) options.data_gaps = index.data_gaps.map((g) => ({ first: g.first, last: g.last }));
       builder = new AreaReportBuilder(area, JSON.stringify(options));
       const names = tilesFor(area, margin, index);

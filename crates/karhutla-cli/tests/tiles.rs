@@ -138,3 +138,65 @@ fn another_satellite_is_refused() {
     assert_eq!(code, Some(2));
     assert!(message.contains("S-NPP"), "{message}");
 }
+
+#[test]
+fn extra_files_keep_only_cells_seen_in_the_main_files() {
+    let c = Case::new("extra");
+    // Known cells: (-2.05, 110.05), (-2.95, 110.99), (0.5, 101.25), (-2.5, 110.5).
+    // The extra file (a box that also holds a neighbour) has a row in a known
+    // cell, one in a cell never seen, and a NOAA-20 row that must be refused.
+    let extra = format!(
+        "{HEADER}{}{}",
+        row(-2.0501, 110.0501, "2026-03-01", "N", "n"),
+        row(5.5, 118.5, "2026-03-02", "N", "n"),
+    );
+    std::fs::write(c.dir.join("api.csv"), extra).unwrap();
+    let args = [
+        "tiles".to_string(),
+        "--input".into(),
+        c.path("early.csv"),
+        c.path("late.csv"),
+        "--extra-input".into(),
+        c.path("api.csv"),
+        "--out".into(),
+        c.path("out"),
+    ];
+    let run = Command::new(env!("CARGO_BIN_EXE_karhutla"))
+        .args(&args)
+        .output()
+        .unwrap();
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let index: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(c.dir.join("out/index.json")).unwrap())
+            .unwrap();
+    assert_eq!(index["last_year"], 2026);
+    assert_eq!(index["rows"], 5); // 4 main rows + 1 kept
+    assert_eq!(index["extra_rows_dropped"], 1);
+    assert_eq!(index["last_day"], "2026-03-01");
+    assert!(index["tiles"].get("N05_E118").is_none());
+    assert!(c.tile("out", "S03_E110").contains("2026-03-01"));
+    // The data gaps run to the end of the last year: 2026 is not over.
+    let gaps = index["data_gaps"].as_array().unwrap();
+    assert_eq!(gaps.last().unwrap()["last"], "2026-12-31");
+    // Names of the extra files are in the hashes.
+    assert_eq!(index["inputs"].as_array().unwrap().len(), 3);
+
+    std::fs::write(
+        c.dir.join("noaa.csv"),
+        format!("{HEADER}{}", row(-2.05, 110.05, "2026-03-01", "N20", "n")),
+    )
+    .unwrap();
+    let mut bad = args.to_vec();
+    bad[5] = c.path("noaa.csv");
+    bad[7] = c.path("out2");
+    let run = Command::new(env!("CARGO_BIN_EXE_karhutla"))
+        .args(&bad)
+        .output()
+        .unwrap();
+    assert_eq!(run.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&run.stderr).contains("S-NPP"));
+}

@@ -223,8 +223,10 @@ const map = JSON.parse(builder.cells());       // {cell_m, cells: [[lat, lon, ye
 The [online demo](https://kunci115.github.io/karhutla/) needs no files: pick a
 place or draw a box on the map (English and Indonesian). It
 downloads only the one-degree squares of hotspot data around the area. Those
-squares are made with `karhutla tiles --input ... --out web/data` (373 squares
-and 40 MB for Indonesia 2012–2025) and live on the `data` branch.
+squares are made with `karhutla tiles --input ... --extra-input ... --out web/data`
+(373 squares and 46 MB for Indonesia 2012–2026) and live on the `data` branch.
+2026 comes from the FIRMS area API (`scripts/fetch_firms_api.sh`) and stops on
+2 November, when the S-NPP feed ended; the page says so next to the numbers.
 
 On the 14 files of 2012–2025 (3.5 million rows) this takes 2.8 seconds and 0.5 GB
 in Node, and gives the same years, months, return periods and summary as the
@@ -263,8 +265,10 @@ memory; an event that leaves that band and comes back is split.
 - [x] **Published on crates.io**, version 0.5.0
 - [x] **A forward test on 2026** (to 2 November, when S-NPP's feed ended):
   skill 0.19 against climatology, see [docs/validation-2026.md](docs/validation-2026.md)
-- [ ] **Current season and NOAA-20** in the area report, so the record does not
-  stop when S-NPP's yearly file does
+- [x] **The current season in the demo:** 2026 up to 2 November, marked as
+  incomplete (S-NPP)
+- [ ] **NOAA-20 as a separate record** in the area report, to cover the days
+  S-NPP no longer delivers
 - [ ] **Footprint polygons** in the events output, and GeoParquet or FlatGeobuf
 - [ ] **Pick a village or district** on the map (needs boundary data with a
   licence that allows redistribution)
