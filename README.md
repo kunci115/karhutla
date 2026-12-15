@@ -67,7 +67,8 @@ Download VIIRS 375 m detections as CSV from
 [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/download/), then:
 
 ```sh
-# Event catalog: events.csv, detections.csv, events.geojson, manifest.json
+# Event catalog: events.csv, detections.csv, events.geojson (a point per event),
+# footprints.geojson (the outline of each footprint), manifest.json
 karhutla events --input firms.csv --out out/ \
   [--bbox west,south,east,north] [--radius-m 1000] [--gap-days 5] \
   [--peat peat.tif] [--landcover cover.tif]
@@ -278,7 +279,9 @@ memory; an event that leaves that band and comes back is split.
   incomplete (S-NPP)
 - [ ] **NOAA-20 as a separate record** in the area report, to cover the days
   S-NPP no longer delivers
-- [ ] **Footprint polygons** in the events output, and GeoParquet or FlatGeobuf
+- [x] **Footprint polygons** in the events output (`footprints.geojson`; about
+  100 MB for Indonesia 2019)
+- [ ] **GeoParquet or FlatGeobuf** output, since GeoJSON of that size is slow to open
 - [ ] **Pick a village or district** on the map (needs boundary data with a
   licence that allows redistribution)
 - [ ] **Burned area and peat per polygon** from MCD64A1 and a peat map

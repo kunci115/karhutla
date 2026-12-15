@@ -3,10 +3,11 @@ use std::process::{Command, Output};
 
 const HEADER: &str =
     "latitude,longitude,scan,track,acq_date,acq_time,satellite,confidence,frp,daynight,type";
-const FILES: [&str; 4] = [
+const FILES: [&str; 5] = [
     "events.csv",
     "detections.csv",
     "events.geojson",
+    "footprints.geojson",
     "manifest.json",
 ];
 
@@ -79,7 +80,7 @@ fn same_bytes_across_threads_and_row_order() {
     for f in FILES {
         assert_eq!(read(&d.join("a"), f), read(&d.join("b"), f), "{f}");
     }
-    for f in &FILES[..3] {
+    for f in &FILES[..4] {
         assert_eq!(read(&d.join("a"), f), read(&d.join("c"), f), "{f}");
     }
     let manifest = |out: &str| {
@@ -331,4 +332,78 @@ fn peat_split_covers_the_whole_study_box() {
             );
         }
     }
+}
+
+#[test]
+fn footprints_are_polygons_with_the_area_of_the_events() {
+    let d = dir("footprints");
+    let o = events(&write_input(&d, &rows()), &d.join("out"), &[]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let events_geo: serde_json::Value =
+        serde_json::from_str(&read(&d.join("out"), "events.geojson")).unwrap();
+    let foot: serde_json::Value =
+        serde_json::from_str(&read(&d.join("out"), "footprints.geojson")).unwrap();
+    let (a, b) = (
+        events_geo["features"].as_array().unwrap(),
+        foot["features"].as_array().unwrap(),
+    );
+    assert_eq!(a.len(), b.len());
+    assert!(!b.is_empty());
+    for (e, f) in a.iter().zip(b) {
+        assert_eq!(e["properties"]["event_id"], f["properties"]["event_id"]);
+        assert_eq!(
+            e["properties"]["footprint_area_ha"],
+            f["properties"]["footprint_area_ha"]
+        );
+        assert_eq!(f["geometry"]["type"], "MultiPolygon");
+        for polygon in f["geometry"]["coordinates"].as_array().unwrap() {
+            for ring in polygon.as_array().unwrap() {
+                let ring = ring.as_array().unwrap();
+                // GeoJSON closes a ring by repeating its first position.
+                assert_eq!(ring.first(), ring.last());
+                assert!(ring.len() >= 5);
+            }
+        }
+    }
+    // The area of the drawn polygons is the footprint area the event reports.
+    let drawn: f64 = b.iter().map(|f| polygon_area_ha(&f["geometry"])).sum();
+    let reported: f64 = a
+        .iter()
+        .map(|e| e["properties"]["footprint_area_ha"].as_f64().unwrap())
+        .sum();
+    assert!(
+        (drawn - reported).abs() / reported < 1e-6,
+        "{drawn} {reported}"
+    );
+}
+
+/// Equal-area area of a MultiPolygon in hectares, from degrees: x = R*lon, y = R*sin(lat).
+fn polygon_area_ha(g: &serde_json::Value) -> f64 {
+    const R: f64 = 6_371_007.181;
+    let ring_area = |ring: &serde_json::Value| -> f64 {
+        let pts: Vec<(f64, f64)> = ring
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| {
+                let lon = p[0].as_f64().unwrap().to_radians();
+                let lat = p[1].as_f64().unwrap().to_radians();
+                (R * lon, R * libm::sin(lat))
+            })
+            .collect();
+        pts.windows(2)
+            .map(|w| w[0].0 * w[1].1 - w[1].0 * w[0].1)
+            .sum::<f64>()
+            / 2.0
+    };
+    g["coordinates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|polygon| {
+            let rings = polygon.as_array().unwrap();
+            ring_area(&rings[0]).abs() - rings[1..].iter().map(|h| ring_area(h).abs()).sum::<f64>()
+        })
+        .sum::<f64>()
+        / 10_000.0
 }

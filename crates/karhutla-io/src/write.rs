@@ -53,7 +53,8 @@ const DETECTION_HEADER: [&str; 12] = [
     "type",
 ];
 
-/// Write `events.csv`, `detections.csv`, `events.geojson` and `manifest.json`.
+/// Write `events.csv`, `detections.csv`, `events.geojson` (a point per event),
+/// `footprints.geojson` (the outline of each footprint) and `manifest.json`.
 pub fn write_catalog(dir: &Path, catalog: &Catalog, manifest: &Manifest) -> Result<(), IoError> {
     std::fs::create_dir_all(dir).map_err(|e| io_error(dir, e))?;
     write_events(&dir.join("events.csv"), &catalog.events)?;
@@ -62,6 +63,11 @@ pub fn write_catalog(dir: &Path, catalog: &Catalog, manifest: &Manifest) -> Resu
     write_json(
         &dir.join("events.geojson"),
         &json!({"type": "FeatureCollection", "features": features}),
+    )?;
+    let outlines: Vec<_> = catalog.events.iter().map(footprint_feature).collect();
+    write_json(
+        &dir.join("footprints.geojson"),
+        &json!({"type": "FeatureCollection", "features": outlines}),
     )?;
     write_json(&dir.join("manifest.json"), manifest)
 }
@@ -157,6 +163,47 @@ fn write_detections(path: &Path, catalog: &Catalog) -> Result<(), IoError> {
                 ]
             }),
     )
+}
+
+/// The cells of an event as polygons: neighbours merged, a hole for every void.
+/// This is the area under hotspots, not burned area.
+fn footprint_feature(e: &Event) -> serde_json::Value {
+    let ring = |r: &[karhutla_core::geo::Vertex]| {
+        let mut points: Vec<[f64; 2]> = r
+            .iter()
+            .map(|&v| {
+                let (lon, lat) = karhutla_core::geo::vertex_lonlat(v);
+                // 1e-9 degree is 0.1 mm: it shortens the file and moves no edge.
+                [round9(lon), round9(lat)]
+            })
+            .collect();
+        points.push(points[0]);
+        points
+    };
+    // GeoJSON wants the outer ring counter-clockwise and holes clockwise, which
+    // is how `dissolve` returns them in a plane with x east and y north.
+    let polygons: Vec<_> = karhutla_core::geo::dissolve(&e.footprint)
+        .iter()
+        .map(|p| {
+            let mut rings = vec![ring(&p.outer)];
+            rings.extend(p.holes.iter().map(|h| ring(h)));
+            rings
+        })
+        .collect();
+    json!({
+        "type": "Feature",
+        "geometry": {"type": "MultiPolygon", "coordinates": polygons},
+        "properties": {
+            "event_id": e.id,
+            "first_utc": e.first.to_iso(),
+            "last_utc": e.last.to_iso(),
+            "footprint_area_ha": e.footprint_area_ha,
+        }
+    })
+}
+
+fn round9(x: f64) -> f64 {
+    libm::round(x * 1e9) / 1e9
 }
 
 fn feature(e: &Event) -> serde_json::Value {
