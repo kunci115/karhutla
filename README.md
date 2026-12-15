@@ -302,8 +302,10 @@ memory; an event that leaves that band and comes back is split.
   account
 - [ ] **A Python wheel** over the same report (in a separate repository)
 - [x] **An MCP server** (`karhutla mcp`) so an agent can ask for an area report
-- [ ] **A parametric-trigger test** against MCD64A1 burned area, and a short
-  citable paper
+- [x] **A parametric-trigger test** against MCD64A1 burned area
+  ([docs/parametric-test.md](docs/parametric-test.md)): two strong years, so a
+  first look, not a price
+- [ ] **A short citable paper** from the validation notes
 
 Not planned: a hosted service, accounts, and new hazard or spread models before
 the forward test says they are worth it.
