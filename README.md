@@ -57,7 +57,7 @@ flowchart LR
 ## Install
 
 ```sh
-cargo install karhutla-cli        # from crates.io, version 0.5.0
+cargo install karhutla-cli        # from crates.io, version 0.6.0
 cargo install --git https://github.com/kunci115/karhutla karhutla-cli   # the newest code
 ```
 
@@ -270,7 +270,7 @@ memory; an event that leaves that band and comes back is split.
 - [x] **Loss:** loss engine for catastrophe risk (v0.4)
 - [x] **Area report, WebAssembly and a browser demo** with a map, online hotspot
   data, Indonesian wording, days without data, reports per feature (v0.5)
-- [x] **Published on crates.io**, version 0.5.0 (all ten crates)
+- [x] **Published on crates.io**, version 0.6.0 (all ten crates)
 - [x] **Release binaries** for macOS, Linux and Windows: a workflow builds and
   checks them, and attaches them to the next tagged release
 - [x] **A forward test on 2026** (to 2 November, when S-NPP's feed ended):
