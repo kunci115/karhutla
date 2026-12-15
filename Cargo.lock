@@ -410,7 +410,7 @@ dependencies = [
 
 [[package]]
 name = "karhutla-cli"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "clap",
  "csv",
@@ -433,7 +433,7 @@ dependencies = [
 
 [[package]]
 name = "karhutla-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "libm",
  "serde",
@@ -441,7 +441,7 @@ dependencies = [
 
 [[package]]
 name = "karhutla-events"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "criterion",
  "karhutla-core",
@@ -452,7 +452,7 @@ dependencies = [
 
 [[package]]
 name = "karhutla-hazard"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "karhutla-core",
  "libm",
@@ -464,7 +464,7 @@ dependencies = [
 
 [[package]]
 name = "karhutla-io"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "csv",
  "karhutla-core",
@@ -477,7 +477,7 @@ dependencies = [
 
 [[package]]
 name = "karhutla-loss"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "karhutla-core",
  "karhutla-hazard",
@@ -490,7 +490,7 @@ dependencies = [
 
 [[package]]
 name = "karhutla-report"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "karhutla-core",
  "karhutla-events",
@@ -501,7 +501,7 @@ dependencies = [
 
 [[package]]
 name = "karhutla-spread"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "karhutla-core",
  "karhutla-hazard",
@@ -514,7 +514,7 @@ dependencies = [
 
 [[package]]
 name = "karhutla-validate"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "csv",
  "karhutla-core",
@@ -529,7 +529,7 @@ dependencies = [
 
 [[package]]
 name = "karhutla-wasm"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "karhutla-core",
  "karhutla-events",

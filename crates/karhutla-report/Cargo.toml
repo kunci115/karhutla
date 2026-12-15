@@ -10,10 +10,10 @@ keywords.workspace = true
 categories.workspace = true
 
 [dependencies]
-karhutla-core = { path = "../karhutla-core", version = "0.6.0" }
+karhutla-core = { path = "../karhutla-core", version = "0.7.0" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 
 [dev-dependencies]
-karhutla-events = { path = "../karhutla-events", version = "0.6.0" }
+karhutla-events = { path = "../karhutla-events", version = "0.7.0" }
