@@ -25,7 +25,7 @@ on crates.io too; main is ahead of 0.7.0 until the next release.
 ## Online data
 
 `karhutla tiles` cuts FIRMS files into gzip CSV squares of one degree plus an
-`index.json` (schema `karhutla.tiles/1`: years covered, `last_day`, `data_gaps`, rows and bytes per
+`index.json` (schema `karhutla.tiles/1`, one satellite, named in `satellite`: years covered, `last_day`, `data_gaps`, rows and bytes per
 square). The demo fetches `data/tiles/<S03_E113>.csv.gz` for the squares around
 an area and passes `record: [first_year, last_year]` and `data_gaps` from the index, because
 the rows near an area do not show quiet years.

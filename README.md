@@ -295,7 +295,9 @@ memory; an event that leaves that band and comes back is split.
   incomplete (S-NPP)
 - [x] **NOAA-20 as a separate record** in the area report (one satellite per run;
   see `docs/validation-2026.md`), to cover the days
-  S-NPP no longer delivers
+  S-NPP no longer delivers. The MCP server, `tiles` and the browser demo take one
+  satellite too (a selector in the demo; NOAA-20 tiles are made with
+  `karhutla tiles --input <NOAA-20 box files> --cells-from <Indonesia files>`)
 - [x] **Footprint polygons** in the events output (`footprints.geojson`; about
   100 MB for Indonesia 2019)
 - [x] **GeoParquet** footprints (`events --parquet`, optional feature, pure Rust).
