@@ -15,6 +15,9 @@ Nothing here is committed; everything lands in `data/`.
 | ERA5 from [ARCO-ERA5](https://github.com/google-research/arco-era5), for vapour pressure deficit and wind | `scripts/fetch_weather.sh` | Copernicus licence; credit ECMWF/Copernicus | none |
 | Daily ERA5 wind, July to November, from [ARCO-ERA5](https://github.com/google-research/arco-era5) (spread model) | `scripts/fetch_wind.sh` | Copernicus licence; credit ECMWF/Copernicus | none |
 | MCD64A1 burned area, for reference events | see below | NASA open data | none |
+| Oil-palm plantation patches, Indonesia 2001–2019 ([Zenodo 6069212](https://zenodo.org/records/6069212), `Industrial_Oil_Palm.zip`, 192 MB) | manual download | CC BY 4.0 | none |
+| FIRMS VIIRS 375 m, S-NPP, Brazil box -62,-18,-44,-3 (Cerrado and the Amazon arc), 2012–2025 | `FIRMS_BOX=-62,-18,-44,-3 scripts/fetch_firms_api.sh data/firms-brazil ...` | NASA open data; cite FIRMS | free MAP_KEY in `~/.firms_map_key` |
+| INPE burned area AQ1km, monthly GeoTIFF, 1 km, Brazil, 2012–2025 (168 files, 135 MB) from `dataserver-coids.inpe.br/queimadas/queimadas/area_queimada/AQ1km/tif/` | plain `curl` | INPE open data; the directory states no licence, so check INPE's terms and cite INPE | none |
 
 `prepare_*`, `fetch_rain.sh`, `fetch_weather.sh` and `fetch_wind.sh` need GDAL.
 

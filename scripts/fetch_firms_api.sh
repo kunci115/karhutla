@@ -20,7 +20,8 @@ KEYFILE="${FIRMS_KEY_FILE:-$HOME/.firms_map_key}"
 [ -s "$KEYFILE" ] || { echo "no key file $KEYFILE" >&2; exit 2; }
 KEY=$(tr -d ' \n\r' < "$KEYFILE")
 API=https://firms.modaps.eosdis.nasa.gov/api/area/csv
-BOX=94,-11.5,141.5,6.5
+# FIRMS_BOX overrides the box (west,south,east,north), for another country.
+BOX="${FIRMS_BOX:-94,-11.5,141.5,6.5}"
 outdir="$1"; shift
 mkdir -p "$outdir"
 
@@ -52,6 +53,8 @@ while [ $# -ge 3 ]; do
         [ "$(echo "$body" | head -1)" = "$header" ] || { echo "columns changed at $day" >&2; exit 1; }
         echo "$body" | tail -n +2 >> "$out.part"
         t=$(( t + days * 86400 ))
+        # The API allows 5000 transactions in 10 minutes; one request costs several.
+        sleep 1
     done
     mv "$out.part" "$out"
     echo "$(( $(wc -l < "$out") - 1 )) rows written to $out"

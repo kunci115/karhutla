@@ -308,6 +308,11 @@ memory; an event that leaves that band and comes back is split.
 - [x] **Peat per polygon**: `karhutla report --peat peat.tif` gives the share of
   the area and of the hotspot footprint that is on peat (6,000 polygons in about
   3 minutes)
+- [ ] **A second geography: Brazil** (the data are downloaded; the test is not
+  run). Hotspots from FIRMS for the Cerrado and the Amazon arc, 2012 to 2025, and
+  INPE monthly burned area at 1 km as the reference. The questions: does the
+  footprint stay within a factor of 2 of the burned area, and does the
+  basis-risk result of the parametric test hold?
 - [ ] **Burned area per polygon** from MCD64A1 (needs an Earthdata login to download)
 - [x] **An npm package build** (`scripts/build_npm.sh`); publishing it needs an npm
   account
