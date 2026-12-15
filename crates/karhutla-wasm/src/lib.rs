@@ -6,7 +6,7 @@
 use karhutla_core::{BBox, Detection, Satellite, UtcMinutes};
 use karhutla_events::{filter, track, FilterConfig, SpaceTimeLinker};
 use karhutla_io::read_firms_from;
-use karhutla_report::{area_report, Area};
+use karhutla_report::{area_report, burn_years, Area};
 use serde::Deserialize;
 use serde_json::json;
 use wasm_bindgen::prelude::*;
@@ -50,6 +50,11 @@ pub struct Builder {
     span: Option<(UtcMinutes, UtcMinutes)>,
     files: usize,
     rows_read: usize,
+    cells: Option<String>,
+}
+
+fn round5(x: f64) -> f64 {
+    (x * 1e5).round() / 1e5
 }
 
 impl Builder {
@@ -101,6 +106,7 @@ impl Builder {
             span: None,
             files: 0,
             rows_read: 0,
+            cells: None,
         })
     }
 
@@ -134,7 +140,7 @@ impl Builder {
 
     /// The report as JSON, with the layout of `karhutla report` plus a `run`
     /// block that says what it was made from.
-    pub fn finish(&self) -> Result<String, String> {
+    pub fn finish(&mut self) -> Result<String, String> {
         let Some((first, last)) = self.span else {
             return Err("no file with detections was added".into());
         };
@@ -160,8 +166,15 @@ impl Builder {
             }
             None => seen,
         };
-        let report = area_report(&self.area, &catalog, record, &self.options.periods)
+        let report = area_report(&self.area, &catalog, record.clone(), &self.options.periods)
             .map_err(|e| e.to_string())?;
+        let cells = burn_years(&self.area, &catalog, record).map_err(|e| e.to_string())?;
+        let rows: Vec<(f64, f64, u32)> = cells
+            .iter()
+            .map(|c| (round5(c.lat), round5(c.lon), c.years))
+            .collect();
+        self.cells =
+            Some(json!({ "cell_m": karhutla_core::geo::CELL_M, "cells": rows }).to_string());
         let mut value = serde_json::to_value(&report).map_err(|e| e.to_string())?;
         value["run"] = json!({
             "library_version": env!("CARGO_PKG_VERSION"),
@@ -175,6 +188,17 @@ impl Builder {
             "linker": linker,
         });
         serde_json::to_string(&value).map_err(|e| e.to_string())
+    }
+}
+
+impl Builder {
+    /// For a map, after `finish`: `{"cell_m": 375, "cells": [[lat, lon, years], ...]}`
+    /// with the centre of every cell of the area that was under an event
+    /// footprint, and in how many years of the record.
+    pub fn cells(&self) -> Result<String, String> {
+        self.cells
+            .clone()
+            .ok_or_else(|| "call finish before cells".to_string())
     }
 }
 
@@ -197,7 +221,12 @@ impl AreaReportBuilder {
         self.0.add_csv(name, text).map_err(|e| JsError::new(&e))
     }
 
-    pub fn finish(&self) -> Result<String, JsError> {
+    pub fn finish(&mut self) -> Result<String, JsError> {
         self.0.finish().map_err(|e| JsError::new(&e))
+    }
+
+    /// After `finish`: the cells of the area and the years each was under fire.
+    pub fn cells(&self) -> Result<String, JsError> {
+        self.0.cells().map_err(|e| JsError::new(&e))
     }
 }

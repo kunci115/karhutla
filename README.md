@@ -197,9 +197,11 @@ await init();
 const builder = new AreaReportBuilder(areaGeojson, JSON.stringify({ margin_deg: 0.25 }));
 for (const file of files) builder.addCsv(file.name, await file.text());
 const report = JSON.parse(builder.finish());   // schema karhutla.area-report/1
+const map = JSON.parse(builder.cells());       // {cell_m, cells: [[lat, lon, years], ...]}
 ```
 
-The [online demo](https://kunci115.github.io/karhutla/) needs no files: it
+The [online demo](https://kunci115.github.io/karhutla/) needs no files: pick a
+place or draw a box on the map (English and Indonesian). It
 downloads only the one-degree squares of hotspot data around the area. Those
 squares are made with `karhutla tiles --input ... --out web/data` (373 squares
 and 40 MB for Indonesia 2012–2025) and live on the `data` branch.

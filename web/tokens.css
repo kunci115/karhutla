@@ -19,3 +19,5 @@
 }
 /* chart series: validated against the paper-2 surface (dataviz validate_palette, dark) */
 :root { --color-data: #5b9ad8; --color-data-dim: #2f4f70; }
+/* sequential ramp for the map, one hue, brighter = more years (dark surface) */
+:root { --data-1: #26425e; --data-2: #34618f; --data-3: #4a82bf; --data-4: #6aa5e0; --data-5: #a9d0f7; }

@@ -216,3 +216,35 @@ fn an_area_without_fire_gives_zeros_not_an_error() {
     assert_eq!(r.return_periods[0].footprint_ha, 0.0);
     assert!(r.largest_events.is_empty());
 }
+
+#[test]
+fn burn_years_counts_the_years_each_cell_was_under_hotspots() {
+    let detections = vec![
+        // The same spot in 2015 and 2017, another spot in 2017 only.
+        detection(-2.05, 110.05, "2015-09-01"),
+        detection(-2.05, 110.05, "2017-09-01"),
+        detection(-2.08, 110.08, "2017-10-10"),
+        // Outside the area.
+        detection(-3.5, 112.0, "2016-09-01"),
+    ];
+    let catalog = track(&detections, &linker());
+    let area = Area::from_geojson(SQUARE).unwrap();
+    let cells = karhutla_report::burn_years(&area, &catalog, 2014..=2018).unwrap();
+    assert!(!cells.is_empty());
+    assert!(cells.iter().all(|c| area.contains(c.lat, c.lon)));
+    let twice = cells.iter().filter(|c| c.years == 2).count();
+    let once = cells.iter().filter(|c| c.years == 1).count();
+    assert!(twice > 0 && once > 0 && twice + once == cells.len());
+    // The cell of the repeated spot burned twice.
+    let near = cells
+        .iter()
+        .min_by(|a, b| {
+            let d = |c: &karhutla_report::CellYears| (c.lat + 2.05).abs() + (c.lon - 110.05).abs();
+            d(a).total_cmp(&d(b))
+        })
+        .unwrap();
+    assert_eq!(near.years, 2);
+    // An event of a year outside the record is not counted.
+    let short = karhutla_report::burn_years(&area, &catalog, 2015..=2015).unwrap();
+    assert!(short.iter().all(|c| c.years == 1));
+}

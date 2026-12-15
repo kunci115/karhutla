@@ -107,6 +107,7 @@ fn refuses_bad_input() {
     assert!(e.contains("Polygon"), "{e}");
 
     let mut b = Builder::new(AREA, "").unwrap();
+    assert!(b.cells().unwrap_err().contains("finish"));
     let e = b.finish().unwrap_err();
     assert!(e.contains("no file"), "{e}");
 
@@ -138,4 +139,21 @@ fn a_given_record_counts_quiet_years_the_rows_do_not_show() {
     b.add_csv("early.csv", &early).unwrap();
     let e = b.finish().unwrap_err();
     assert!(e.contains("outside the record"), "{e}");
+}
+
+#[test]
+fn cells_for_a_map_come_after_finish() {
+    let (early, late) = files();
+    let mut b = Builder::new(AREA, "").unwrap();
+    b.add_csv("early.csv", &early).unwrap();
+    b.add_csv("late.csv", &late).unwrap();
+    b.finish().unwrap();
+    let v: serde_json::Value = serde_json::from_str(&b.cells().unwrap()).unwrap();
+    assert_eq!(v["cell_m"], 375.0);
+    let cells = v["cells"].as_array().unwrap();
+    assert!(!cells.is_empty());
+    let first = cells[0].as_array().unwrap();
+    assert!((-2.1..=-2.0).contains(&first[0].as_f64().unwrap()));
+    assert!((110.0..=110.1).contains(&first[1].as_f64().unwrap()));
+    assert_eq!(first[2], 1);
 }

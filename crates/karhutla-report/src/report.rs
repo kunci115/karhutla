@@ -276,6 +276,50 @@ pub fn area_report(
     })
 }
 
+/// One 375 m cell of the area and the number of years it was under an event
+/// footprint.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct CellYears {
+    /// Centre of the cell.
+    pub lat: f64,
+    pub lon: f64,
+    pub years: u32,
+}
+
+/// For a map: every cell of the area that an event footprint covered in at
+/// least one year of the record, with the number of such years. Events are
+/// counted in the year they started (UTC), as in the report.
+pub fn burn_years(
+    area: &Area,
+    catalog: &Catalog,
+    record: RangeInclusive<i32>,
+) -> Result<Vec<CellYears>, ReportError> {
+    let cells = area.cells()?;
+    let mut seen: BTreeSet<(Cell, i32)> = BTreeSet::new();
+    for e in &catalog.events {
+        let year = e.first.parts().0 as i32;
+        if record.contains(&year) {
+            seen.extend(
+                e.footprint
+                    .iter()
+                    .filter(|c| cells.contains(c))
+                    .map(|&c| (c, year)),
+            );
+        }
+    }
+    let mut counts: BTreeMap<Cell, u32> = BTreeMap::new();
+    for (cell, _) in seen {
+        *counts.entry(cell).or_default() += 1;
+    }
+    Ok(counts
+        .into_iter()
+        .map(|(cell, years)| {
+            let (lat, lon) = karhutla_core::geo::cell_center(cell);
+            CellYears { lat, lon, years }
+        })
+        .collect())
+}
+
 impl AreaReport {
     /// The report as a short Markdown page.
     pub fn to_markdown(&self) -> String {
