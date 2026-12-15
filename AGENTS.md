@@ -1,7 +1,7 @@
 # Using karhutla (notes for people and AI agents)
 
 Pure-Rust workspace for wildfire hazard and catastrophe loss modelling from
-NASA FIRMS VIIRS 375 m hotspot CSV files. License MIT OR Apache-2.0.
+NASA FIRMS VIIRS 375 m hotspot CSV files. License MIT.
 
 ## Pick the entry point
 

@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/kunci115/karhutla/actions/workflows/ci.yml"><img src="https://github.com/kunci115/karhutla/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <img src="https://img.shields.io/badge/rust-stable-orange" alt="Rust stable">
-  <img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue" alt="MIT or Apache-2.0">
+  <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT">
   <img src="https://img.shields.io/badge/status-v0.4-yellow" alt="v0.4">
 </p>
 
@@ -210,4 +210,4 @@ fitted model can pass it, with wide intervals. Details are in
 
 ## License
 
-[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
+[MIT](LICENSE).
