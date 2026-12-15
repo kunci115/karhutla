@@ -16,6 +16,7 @@ const TEXT = {
   en: {
     other: "Bahasa Indonesia", source: "Source", title: "Where have fire hotspots been detected?",
     lead: "Pick a place in Indonesia. You get its record of satellite fire hotspots, {years}.",
+    satellite: "Satellite", satSnpp: "S-NPP, 2012 to Nov 2026 (ended)", satN20: "NOAA-20, 2018 to Dec 2026",
     place: "Pick a place", custom: "The box I drew", draw: "Or draw a box on the map", drawing: "Drag on the map to draw the box",
     run: "Show the hotspot record", idle: "Nothing is uploaded. Only the data around the place is downloaded.",
     advanced: "More options", west: "West", south: "South", east: "East", north: "North",
@@ -64,6 +65,7 @@ const TEXT = {
   id: {
     other: "English", source: "Kode sumber", title: "Di mana titik panas pernah terdeteksi?",
     lead: "Pilih satu tempat di Indonesia. Anda mendapat catatan titik panas satelit di sana, {years}.",
+    satellite: "Satelit", satSnpp: "S-NPP, 2012 sampai Nov 2026 (berhenti)", satN20: "NOAA-20, 2018 sampai Des 2026",
     place: "Pilih tempat", custom: "Kotak yang saya gambar", draw: "Atau gambar kotak di peta", drawing: "Seret di peta untuk menggambar kotak",
     run: "Tampilkan catatan titik panas", idle: "Tidak ada yang diunggah. Hanya data di sekitar tempat itu yang diunduh.",
     advanced: "Pilihan lain", west: "Barat", south: "Selatan", east: "Timur", north: "Utara",
@@ -123,6 +125,12 @@ let lastJson = null;
 let lastReport = null;
 let lastCells = null;
 let record = "2012 to 2026";
+// Each satellite has its own record and tiles; a report uses one of them.
+const SATELLITES = {
+  snpp: { index: "data/index.json", tiles: "data/tiles/" },
+  noaa20: { index: "data/noaa20/index.json", tiles: "data/noaa20/tiles/" },
+};
+let satellite = "snpp";
 let partialNote = null;
 let idle = true;
 const t = () => TEXT[lang];
@@ -141,6 +149,7 @@ function applyLanguage() {
   }
   $("lang").textContent = t().other;
   fillPlaces();
+  fillSatellites();
   if ($("west").value === "") $("box-text").textContent = t()["no-box"];
   if ($("draw").getAttribute("aria-pressed") === "true") $("draw").textContent = t().drawing;
   if (lastReport) render(lastReport, lastCells);
@@ -193,15 +202,27 @@ function keepBox() {
 function remember() {
   const b = getBox();
   const ok = b.every(Number.isFinite) && b[0] < b[2] && b[1] < b[3];
-  history.replaceState(null, "", ok ? `#box=${b.join(",")}&lang=${lang}` : `#lang=${lang}`);
+  const sat = satellite === "snpp" ? "" : `&sat=${satellite}`;
+  history.replaceState(null, "", (ok ? `#box=${b.join(",")}&lang=${lang}` : `#lang=${lang}`) + sat);
 }
 function recall() {
   const q = new URLSearchParams(location.hash.slice(1));
   if (TEXT[q.get("lang")]) lang = q.get("lang");
+  if (q.get("sat") in SATELLITES) satellite = q.get("sat");
   const b = (q.get("box") || "").split(",").map(Number);
   const ok = b.length === 4 && b.every(Number.isFinite) && b[0] < b[2] && b[1] < b[3] && b[0] >= -180 && b[2] <= 180 && b[1] >= -90 && b[3] <= 90;
   return ok ? b : null;
 }
+function fillSatellites() {
+  const select = $("satellite");
+  select.replaceChildren(new Option(t().satSnpp, "snpp"), new Option(t().satN20, "noaa20"));
+  select.value = satellite;
+}
+$("satellite").addEventListener("change", () => {
+  satellite = $("satellite").value;
+  setRecord();
+  remember();
+});
 function fillPlaces() {
   const select = $("place");
   const current = select.value;
@@ -292,10 +313,17 @@ $("area").addEventListener("change", async () => {
 });
 
 // ---------- data ----------
-const indexReady = fetch("data/index.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
-indexReady.then((index) => {
-  if (index) { record = lang === "id" ? `${index.first_year} sampai ${index.last_year}` : `${index.first_year} to ${index.last_year}`; applyLanguage(); }
-});
+const indexes = {};
+/** The tile index of a satellite, read once. */
+function indexFor(name) {
+  indexes[name] ||= fetch(SATELLITES[name].index).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  return indexes[name];
+}
+function setRecord() {
+  indexFor(satellite).then((index) => {
+    if (index) { record = lang === "id" ? `${index.first_year} sampai ${index.last_year}` : `${index.first_year} to ${index.last_year}`; applyLanguage(); }
+  });
+}
 
 /** West, south, east, north of every position in a GeoJSON value. */
 function bounds(value, box = [Infinity, Infinity, -Infinity, -Infinity]) {
@@ -544,7 +572,7 @@ form.addEventListener("submit", async (event) => {
         rows += builder.addCsv(file.name, await file.text());
       }
     } else {
-      const index = await indexReady;
+      const index = await indexFor(satellite);
       if (!index) throw new Error(t().errData);
       options.record = [index.first_year, index.last_year];
       if (index.last_day && index.last_day < `${index.last_year}-12-31`) {
@@ -559,7 +587,7 @@ form.addEventListener("submit", async (event) => {
       const megabytes = (names.reduce((sum, name) => sum + index.tiles[name].bytes, 0) / 1e6).toFixed(1);
       for (const [i, name] of names.entries()) {
         say(t().downloading(i + 1, names.length, megabytes), true);
-        const response = await fetch(`data/tiles/${name}.csv.gz`);
+        const response = await fetch(`${SATELLITES[satellite].tiles}${name}.csv.gz`);
         if (!response.ok) throw new Error(t().errTile(name, response.status));
         rows += builder.addCsv(name, await gunzip(response));
       }
@@ -617,4 +645,5 @@ $("print").addEventListener("click", () => window.print());
 
 const linked = recall();
 applyLanguage();
+setRecord();
 if (linked) { $("place").value = "custom"; setBox(linked); } else clearBox();
