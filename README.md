@@ -201,6 +201,12 @@ next to every hectare figure that the footprint was 2 to 3 times larger than
 mapped burned area in validation. The fields are described in
 [docs/report.md](docs/report.md).
 
+### For an AI agent
+
+`karhutla mcp --input firms/` serves the area report over the Model Context
+Protocol, so an agent can ask for the history of a polygon. See
+[docs/mcp.md](docs/mcp.md) for the setup and the two tools.
+
 ### In the browser
 
 The area report also runs as WebAssembly, so an interface can compute it on the
@@ -277,7 +283,7 @@ memory; an event that leaves that band and comes back is split.
   licence that allows redistribution)
 - [ ] **Burned area and peat per polygon** from MCD64A1 and a peat map
 - [ ] **npm package and a Python wheel** over the same report
-- [ ] **An MCP server** (`karhutla mcp`) so an agent can ask for an area report
+- [x] **An MCP server** (`karhutla mcp`) so an agent can ask for an area report
 - [ ] **A parametric-trigger test** against MCD64A1 burned area, and a short
   citable paper
 

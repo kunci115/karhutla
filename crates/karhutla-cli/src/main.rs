@@ -2,6 +2,7 @@ mod calibrate;
 mod common;
 mod hazard;
 mod loss;
+mod mcp;
 mod report;
 mod spread;
 mod tiles;
@@ -69,6 +70,8 @@ enum Command {
     },
     /// Fire history and return periods of one area, as one JSON report.
     Report(report::Args),
+    /// Serve the area report to an AI agent over MCP (stdin and stdout).
+    Mcp(mcp::Args),
     /// Cut hotspot files into compressed one-degree tiles for the browser demo.
     Tiles(tiles::Args),
 }
@@ -115,6 +118,7 @@ fn main() -> ExitCode {
         Command::Spread { command } => spread::run(&command),
         Command::Loss { command } => loss::run_command(&command),
         Command::Report(args) => report::run(&args),
+        Command::Mcp(args) => mcp::run(&args),
         Command::Tiles(args) => tiles::run(&args),
     };
     match result {
