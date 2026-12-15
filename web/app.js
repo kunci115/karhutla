@@ -34,6 +34,10 @@ const TEXT = {
     largest: "Largest hotspot groups", "th-first": "First seen", "th-last": "Last seen", "th-inside": "Inside the place (ha)",
     "largest-hint": "A group is hotspots close in space and time. It can be one fire or several that ran together.",
     caveats: "Before you use these numbers", contact: "Contact the author:", download: "Download report",
+    more: "More than this demo", "more-cli": "Command line", "more-cli-d": "The same report for many places at once, plus fire events, a weekly hazard model and loss curves. Binaries for macOS, Linux and Windows, or cargo install karhutla-cli.",
+    "more-mcp": "For AI agents", "more-mcp-d": "An MCP server that lets an agent ask for the hotspot history of a polygon.",
+    "more-wasm": "In your own page or Node", "more-wasm-d": "The engine of this page as WebAssembly. Nothing is uploaded.",
+    "more-trust": "How far to trust it", "more-trust-d": "Checks against burned-area maps, a forward test on 2026, and a trigger test for insurance, with their limits.",
     foot: "Hotspot data: NASA FIRMS, VIIRS 375 m (S-NPP). Map: OpenStreetMap contributors. A research tool, not a warning system.",
     years: (n) => `${n} years`, of: (a, b) => `${a} of ${b}`, none: "none", beyond: "",
     downloading: (i, n, mb) => `Downloading data ${i} of ${n} (${mb} MB in all)`, reading: (name, i, n) => `Reading ${name} (${i} of ${n})`,
@@ -78,6 +82,10 @@ const TEXT = {
     largest: "Kelompok titik panas terbesar", "th-first": "Pertama terlihat", "th-last": "Terakhir terlihat", "th-inside": "Di dalam wilayah (ha)",
     "largest-hint": "Satu kelompok adalah titik-titik panas yang berdekatan dalam jarak dan waktu. Bisa satu kebakaran, bisa beberapa yang menyatu.",
     caveats: "Sebelum memakai angka ini", contact: "Hubungi pembuat:", download: "Unduh laporan",
+    more: "Lebih dari demo ini", "more-cli": "Baris perintah", "more-cli-d": "Laporan yang sama untuk banyak tempat sekaligus, ditambah peristiwa kebakaran, model bahaya mingguan, dan kurva kerugian. Binary untuk macOS, Linux dan Windows, atau cargo install karhutla-cli.",
+    "more-mcp": "Untuk agen AI", "more-mcp-d": "Server MCP agar agen AI bisa menanyakan riwayat titik panas sebuah poligon.",
+    "more-wasm": "Di halaman Anda sendiri atau Node", "more-wasm-d": "Mesin halaman ini sebagai WebAssembly. Tidak ada yang diunggah.",
+    "more-trust": "Seberapa jauh bisa dipercaya", "more-trust-d": "Pengecekan terhadap peta luas terbakar, uji maju 2026, dan uji pemicu untuk asuransi, lengkap dengan batasannya.",
     foot: "Data titik panas: NASA FIRMS, VIIRS 375 m (S-NPP). Peta: kontributor OpenStreetMap. Alat riset, bukan sistem peringatan.",
     years: (n) => `${n} tahun`, of: (a, b) => `${a} dari ${b}`, none: "tidak ada", beyond: "",
     downloading: (i, n, mb) => `Mengunduh data ${i} dari ${n} (total ${mb} MB)`, reading: (name, i, n) => `Membaca ${name} (${i} dari ${n})`,
@@ -184,7 +192,8 @@ function keepBox() {
 /** The place and language in the address, so a link opens the same view. */
 function remember() {
   const b = getBox();
-  if (b.every(Number.isFinite)) history.replaceState(null, "", `#box=${b.join(",")}&lang=${lang}`);
+  const ok = b.every(Number.isFinite) && b[0] < b[2] && b[1] < b[3];
+  history.replaceState(null, "", ok ? `#box=${b.join(",")}&lang=${lang}` : `#lang=${lang}`);
 }
 function recall() {
   const q = new URLSearchParams(location.hash.slice(1));
