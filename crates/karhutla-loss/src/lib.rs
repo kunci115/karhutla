@@ -2,10 +2,12 @@
 //! year loss table, exceedance curves and the average annual loss out.
 //! No file I/O lives here.
 pub mod dist;
+mod elt;
 mod event;
 mod exposure;
 mod vulnerability;
 
+pub use elt::{Elt, EltRow};
 pub use event::{event_loss, EventLoss};
 pub use exposure::{Exposure, ExposureRow};
 pub use vulnerability::{Curve, Vulnerability};
