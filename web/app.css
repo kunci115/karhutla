@@ -59,8 +59,12 @@ summary:hover { color: var(--color-ink); }
 #map .leaflet-bar a { background: var(--color-paper-3); color: var(--color-ink); border-color: var(--color-rule); border-radius: 0; }
 #map .leaflet-bar { border: var(--rule-hair) solid var(--color-rule); border-radius: 0; }
 .legend { position: absolute; left: var(--space-sm); bottom: var(--space-sm); z-index: 500; display: flex; align-items: center; gap: var(--space-2xs); padding: var(--space-xs) var(--space-sm); background: var(--color-paper-3); border: var(--rule-hair) solid var(--color-rule); font-size: var(--text-sm); color: var(--color-ink-2); }
-.legend span:first-child { margin-right: var(--space-xs); }
-.legend .num { font-family: var(--font-outlier); margin-left: var(--space-xs); }
+.legend { flex-direction: column; align-items: flex-start; gap: var(--space-xs); max-width: 26rem; }
+.legend-title, .legend-note { margin: 0; }
+.legend-note { color: var(--color-muted); font-size: var(--text-sm); }
+.legend-ramp span { white-space: nowrap; }
+.legend-ramp { display: flex; align-items: center; gap: var(--space-2xs); }
+.legend .num { font-family: var(--font-outlier); margin: 0 var(--space-xs); }
 .sw { display: block; width: 20px; height: 12px; }
 .s1 { background: var(--data-1); } .s2 { background: var(--data-2); } .s3 { background: var(--data-3); } .s4 { background: var(--data-4); } .s5 { background: var(--data-5); }
 
@@ -118,3 +122,5 @@ td:first-child { white-space: nowrap; }
   #map .leaflet-tile-pane { filter: grayscale(1); }
   section, .figures, table { break-inside: avoid; }
 }
+
+.figures .note { margin: var(--space-2xs) 0 0; font-size: var(--text-sm); color: var(--color-muted); }

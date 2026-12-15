@@ -20,8 +20,9 @@ const TEXT = {
     run: "Show the hotspot record", idle: "Nothing is uploaded. Only the data around the place is downloaded.",
     advanced: "More options", west: "West", south: "South", east: "East", north: "North",
     areafile: "Or an area file (GeoJSON or KML polygon)", ownfiles: "Use my own FIRMS files instead of the online data",
-    margin: "Margin around the area (degrees)", legend: "Years with hotspots",
-    "f-area": "Size of the place", "f-years": "Years with hotspots", "f-mean": "Under hotspots a year, on average", "f-worst": "Worst year",
+    margin: "Margin around the area (degrees)", legend: "Years each square was hit (a square is 375 m)", "legend-note": "Squares are counted one by one, so the most-hit square can have fewer years than the whole place. Click a square to read its count.", "f-years-hint": "A year counts if even one hotspot touched the place.",
+    "square-hit": (a, b) => `This square was hit in ${a} of ${b} years`,
+    "f-area": "Size of the place", "f-years": "Years with any hotspot in the place", "f-mean": "Area covered by hotspots, yearly average", "f-worst": "Worst year",
     chart: "Area under hotspots, year by year", "chart-hint": "Hectares covered by satellite hotspot detections. This is not the same as burned area.",
     "by-year": "Year by year", "th-year": "Year", "th-det": "Hotspots", "th-ev": "Hotspot groups", "th-ha": "Under hotspots (ha)", "th-share": "Share of the place", "th-gap": "Days without data",
     "how-often": "How large were the worst years?", "th-once": "Seen about once in", "th-atleast": "A year with at least (ha under hotspots)",
@@ -40,7 +41,7 @@ const TEXT = {
     failed: "That did not work. See the message below.",
     headline: (r, ha, pct) => r.summary.years_with_fire === 0
       ? `No hotspot was detected here in ${r.record.seasons} years of satellite record.`
-      : `Hotspots were detected here in ${r.summary.years_with_fire} of ${r.record.seasons} years. The worst was ${r.summary.worst_year}: hotspots covered ${ha(r.summary.worst_year_footprint_ha)} ha, ${pct} of the place.`,
+      : `Satellites saw at least one hotspot here in ${r.summary.years_with_fire} of ${r.record.seasons} years. The worst year was ${r.summary.worst_year}, when hotspots covered ${ha(r.summary.worst_year_footprint_ha)} ha (${pct} of the place).`,
     errBox: "The box needs west smaller than east and south smaller than north.",
     errNone: "No hotspot was ever recorded around this place in the online data, which covers Indonesia only. Check the place.",
     errLarge: (n, max) => `This place is too large for the page (${n} data squares, the limit is ${max}). Pick a smaller place.`,
@@ -62,8 +63,9 @@ const TEXT = {
     run: "Tampilkan catatan titik panas", idle: "Tidak ada yang diunggah. Hanya data di sekitar tempat itu yang diunduh.",
     advanced: "Pilihan lain", west: "Barat", south: "Selatan", east: "Timur", north: "Utara",
     areafile: "Atau file area (poligon GeoJSON atau KML)", ownfiles: "Pakai file FIRMS saya sendiri, bukan data online",
-    margin: "Jarak tambahan di sekitar area (derajat)", legend: "Jumlah tahun dengan titik panas",
-    "f-area": "Luas wilayah", "f-years": "Tahun dengan titik panas", "f-mean": "Tercakup titik panas per tahun, rata-rata", "f-worst": "Tahun terburuk",
+    margin: "Jarak tambahan di sekitar area (derajat)", legend: "Berapa tahun tiap petak terkena (1 petak = 375 m)", "legend-note": "Tiap petak dihitung sendiri, jadi petak terparah bisa lebih sedikit tahunnya daripada seluruh wilayah. Klik petak untuk melihat angkanya.", "f-years-hint": "Satu tahun dihitung jika ada satu titik panas saja di wilayah ini.",
+    "square-hit": (a, b) => `Petak ini terkena titik panas pada ${a} dari ${b} tahun`,
+    "f-area": "Luas wilayah", "f-years": "Tahun ada titik panas di wilayah ini", "f-mean": "Rata-rata luas terkena titik panas per tahun", "f-worst": "Tahun terburuk",
     chart: "Luas yang tercakup titik panas, tahun demi tahun", "chart-hint": "Hektare yang tercakup deteksi titik panas satelit. Ini tidak sama dengan luas terbakar.",
     "by-year": "Tahun demi tahun", "th-year": "Tahun", "th-det": "Titik panas", "th-ev": "Kelompok titik panas", "th-ha": "Tercakup titik panas (ha)", "th-share": "Persentase luas wilayah", "th-gap": "Hari tanpa data",
     "how-often": "Seberapa besar tahun-tahun terburuk?", "th-once": "Terlihat kira-kira sekali dalam", "th-atleast": "Luas tercakup titik panas setahun, minimal (ha)",
@@ -82,7 +84,7 @@ const TEXT = {
     failed: "Tidak berhasil. Lihat pesan di bawah.",
     headline: (r, ha, pct) => r.summary.years_with_fire === 0
       ? `Tidak ada titik panas yang terdeteksi di sini selama ${r.record.seasons} tahun catatan satelit.`
-      : `Titik panas terdeteksi di sini pada ${r.summary.years_with_fire} dari ${r.record.seasons} tahun. Yang terburuk ${r.summary.worst_year}: titik panas mencakup ${ha(r.summary.worst_year_footprint_ha)} ha, ${pct} dari wilayah ini.`,
+      : `Satelit melihat setidaknya satu titik panas di sini pada ${r.summary.years_with_fire} dari ${r.record.seasons} tahun. Tahun terburuk adalah ${r.summary.worst_year}: titik panas mencakup ${ha(r.summary.worst_year_footprint_ha)} ha (${pct} dari wilayah ini).`,
     errBox: "Kotak harus punya barat lebih kecil dari timur dan selatan lebih kecil dari utara.",
     errNone: "Tidak pernah ada titik panas tercatat di sekitar tempat ini dalam data online, yang hanya mencakup Indonesia. Periksa tempatnya.",
     errLarge: (n, max) => `Tempat ini terlalu besar untuk halaman ini (${n} petak data, batasnya ${max}). Pilih tempat yang lebih kecil.`,
@@ -411,6 +413,23 @@ function drawChart(years, worstYear) {
   $("chart").replaceChildren(svg);
 }
 
+// Equal-area grid of the cells: x = R * lon, y = R * sin(lat), in steps of 375 m.
+let cellYears = new Map();
+let cellSeasons = 0;
+const GRID_R = 6371007.181;
+const GRID_M = 375;
+function cellKey(lat, lon) {
+  const x = Math.floor((GRID_R * lon * Math.PI) / 180 / GRID_M);
+  const y = Math.floor((GRID_R * Math.sin((lat * Math.PI) / 180)) / GRID_M);
+  return `${x},${y}`;
+}
+map.on("click", (e) => {
+  if (drawing) return;
+  const years = cellYears.get(cellKey(e.latlng.lat, e.latlng.lng));
+  if (years === undefined) return;
+  L.popup({ closeButton: false }).setLatLng(e.latlng).setContent(t()["square-hit"](years, cellSeasons)).openOn(map);
+});
+
 /** Cells on the map, brighter where more years had fire. */
 function drawCells(cells, seasons) {
   cellLayer.clearLayers();
@@ -427,7 +446,10 @@ function drawCells(cells, seasons) {
       stroke: false, fillColor: ramp[step], fillOpacity: 0.9, interactive: false,
     }).addTo(cellLayer);
   }
-  $("legend-max").textContent = `1 – ${t().of(max, seasons)}`;
+  $("legend-min").textContent = lang === "id" ? "1 tahun" : "1 year";
+  $("legend-max").textContent = lang === "id" ? `${max} tahun (terbanyak)` : `${max} years (most)`;
+  cellYears = new Map(cells.cells.map(([lat, lon, years]) => [cellKey(lat, lon), years]));
+  cellSeasons = seasons;
   boxLayer.bringToFront();
 }
 

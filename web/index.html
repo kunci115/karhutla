@@ -64,9 +64,13 @@
     <div class="map-wrap">
       <div id="map" role="application" aria-label="Map"></div>
       <div id="legend" class="legend" hidden>
-        <span data-t="legend">Years with hotspots</span>
-        <i class="sw s1"></i><i class="sw s2"></i><i class="sw s3"></i><i class="sw s4"></i><i class="sw s5"></i>
-        <span id="legend-max" class="num"></span>
+        <p class="legend-title" data-t="legend">Years each square was hit (a square is 375 m)</p>
+        <div class="legend-ramp">
+          <span id="legend-min" class="num"></span>
+          <i class="sw s1"></i><i class="sw s2"></i><i class="sw s3"></i><i class="sw s4"></i><i class="sw s5"></i>
+          <span id="legend-max" class="num"></span>
+        </div>
+        <p class="legend-note" data-t="legend-note">Squares are counted one by one, so the most-hit square can have fewer years than the whole place. Click a square to read its count.</p>
       </div>
     </div>
   </div>
@@ -78,7 +82,7 @@
       <p class="hint" data-t="burned">Hectares under hotspots are not burned area. Checked against mapped burned area in Indonesia they were 2 to 3 times larger, and still missed about a quarter of what burned.</p>
       <div class="figures" aria-label="Summary">
         <div><p class="label" data-t="f-area">Size of the place</p><p class="figure" id="f-area"></p></div>
-        <div><p class="label" data-t="f-years">Years with hotspots</p><p class="figure" id="f-years"></p></div>
+        <div><p class="label" data-t="f-years">Years with any hotspot in the place</p><p class="figure" id="f-years"></p><p class="note" data-t="f-years-hint">A year counts if even one hotspot touched the place.</p></div>
         <div><p class="label" data-t="f-mean">Under hotspots a year, on average</p><p class="figure" id="f-mean"></p></div>
         <div><p class="label" data-t="f-worst">Worst year</p><p class="figure" id="f-worst"></p></div>
       </div>
