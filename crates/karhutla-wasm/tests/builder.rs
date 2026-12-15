@@ -117,3 +117,25 @@ fn refuses_bad_input() {
     let e = b.add_csv("broken.csv", "latitude\n1\n").unwrap_err();
     assert!(e.contains("broken.csv"), "{e}");
 }
+
+#[test]
+fn a_given_record_counts_quiet_years_the_rows_do_not_show() {
+    // Tiles near an area may have no row at all in a quiet year.
+    let (early, _) = files();
+    let mut b = Builder::new(AREA, r#"{"record": [2012, 2020]}"#).unwrap();
+    b.add_csv("early.csv", &early).unwrap();
+    let r: serde_json::Value = serde_json::from_str(&b.finish().unwrap()).unwrap();
+    assert_eq!(r["record"]["first_year"], 2012);
+    assert_eq!(r["record"]["last_year"], 2020);
+    assert_eq!(r["record"]["seasons"], 9);
+
+    for bad in [r#"{"record": [2020, 2012]}"#, r#"{"record": [1800, 2012]}"#] {
+        let e = Builder::new(AREA, bad).err().unwrap();
+        assert!(e.contains("record"), "{bad}: {e}");
+    }
+    // A row outside the stated record is a mistake in the data source.
+    let mut b = Builder::new(AREA, r#"{"record": [2016, 2020]}"#).unwrap();
+    b.add_csv("early.csv", &early).unwrap();
+    let e = b.finish().unwrap_err();
+    assert!(e.contains("outside the record"), "{e}");
+}

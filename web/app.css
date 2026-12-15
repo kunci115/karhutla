@@ -23,7 +23,19 @@ h2 { padding-top: var(--space-md); border-top: var(--rule-hair) solid var(--colo
 h2.gap { margin-top: var(--space-lg); }
 
 .well { background: var(--color-paper-2); border: var(--rule-hair) solid var(--color-rule); padding: var(--space-lg); }
-.inputs { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
+.inputs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-lg) var(--gap-columns); align-items: start; }
+fieldset { border: 0; margin: 0; padding: 0; }
+legend { padding: 0; font-weight: 500; font-size: var(--text-md); margin-bottom: var(--space-xs); }
+.choice { display: flex; gap: var(--space-lg); flex-wrap: wrap; }
+.choice label { display: inline-flex; align-items: center; gap: var(--space-xs); min-height: 32px; color: var(--color-ink-2); font-weight: 400; cursor: pointer; }
+.choice input { accent-color: var(--color-accent); width: 16px; height: 16px; margin: 0; }
+.box { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-sm); }
+.box label { display: grid; gap: var(--space-2xs); }
+details { display: grid; gap: var(--space-xs); }
+summary { cursor: pointer; font-size: var(--text-sm); color: var(--color-muted); min-height: 32px; display: flex; align-items: center; }
+summary:hover { color: var(--color-ink); }
+details[open] { padding-bottom: var(--space-xs); }
+details input { max-width: 160px; margin-block: var(--space-2xs); }
 .field { display: grid; gap: var(--space-xs); min-width: 0; }
 label, .label { font-size: var(--text-sm); font-weight: 500; color: var(--color-muted); }
 .hint { font-size: var(--text-sm); color: var(--color-muted); max-width: 70ch; }
@@ -79,6 +91,7 @@ td:first-child { white-space: nowrap; }
 
 @media (max-width: 60rem) {
   .inputs, .two { grid-template-columns: minmax(0, 1fr); }
+  .box { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .figures > div:nth-child(odd) { border-left: 0; padding-left: 0; }
   .figures > div:nth-child(n+3) { border-top: var(--rule-hair) solid var(--color-rule); }

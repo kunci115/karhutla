@@ -1,14 +1,5 @@
 import init, { AreaReportBuilder } from "./pkg/karhutla_wasm.js";
 
-const EXAMPLE_AREA = JSON.stringify({
-  type: "Feature",
-  properties: { name: "Example block, Central Kalimantan" },
-  geometry: {
-    type: "Polygon",
-    coordinates: [[[113.9, -2.7], [114.4, -2.7], [114.4, -2.2], [113.9, -2.2], [113.9, -2.7]]],
-  },
-});
-
 const $ = (id) => document.getElementById(id);
 const form = $("form");
 const status = $("status");
@@ -156,39 +147,146 @@ function render(r) {
   result.hidden = false;
 }
 
+const MAX_TILES = 60;
+const indexReady = fetch("data/index.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+indexReady.then((index) => {
+  if (index) $("span-years").textContent = `${index.first_year} to ${index.last_year}`;
+  else {
+    // No online data next to this page: own files only.
+    document.querySelector('input[name="data-kind"][value="files"]').checked = true;
+    document.querySelector('input[name="data-kind"][value="online"]').disabled = true;
+    showChoice();
+  }
+});
+
+const picked = (name) => document.querySelector(`input[name="${name}"]:checked`).value;
+function showChoice() {
+  $("area-box").hidden = picked("area-kind") !== "box";
+  $("area-file").hidden = picked("area-kind") !== "file";
+  const own = picked("data-kind") === "files";
+  $("data-files").hidden = !own;
+  $("data-hint").textContent = own
+    ? "FIRMS VIIRS 375 m CSV, S-NPP, one file per year. Whole years give a correct record. No file leaves your computer."
+    : "Only the squares around the area are downloaded, a few megabytes. The report is computed in this page.";
+}
+document.querySelectorAll('input[type="radio"]').forEach((r) => r.addEventListener("change", showChoice));
+
+/** The area as GeoJSON text, from the box or the file. */
+async function readArea() {
+  if (picked("area-kind") === "file") {
+    const file = $("area").files[0];
+    if (!file) throw new Error("Choose a GeoJSON file for the area, or use a box.");
+    return file.text();
+  }
+  const [w, s, e, n] = ["west", "south", "east", "north"].map((id) => Number($(id).value));
+  if (![w, s, e, n].every(Number.isFinite) || w >= e || s >= n) {
+    throw new Error("The box needs west smaller than east and south smaller than north, in degrees.");
+  }
+  return JSON.stringify({
+    type: "Feature",
+    properties: { name: `Box ${w}, ${s} to ${e}, ${n}` },
+    geometry: { type: "Polygon", coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] },
+  });
+}
+
+/** West, south, east, north of every position in a GeoJSON value. */
+function bounds(value, box = [Infinity, Infinity, -Infinity, -Infinity]) {
+  if (Array.isArray(value)) {
+    if (value.length >= 2 && typeof value[0] === "number" && typeof value[1] === "number") {
+      box[0] = Math.min(box[0], value[0]); box[1] = Math.min(box[1], value[1]);
+      box[2] = Math.max(box[2], value[0]); box[3] = Math.max(box[3], value[1]);
+    } else value.forEach((v) => bounds(v, box));
+  } else if (value && typeof value === "object") {
+    for (const key of ["features", "geometry", "coordinates"]) if (key in value) bounds(value[key], box);
+  }
+  return box;
+}
+
+const tileName = (lat, lon) =>
+  `${lat < 0 ? "S" : "N"}${String(Math.abs(lat)).padStart(2, "0")}_${lon < 0 ? "W" : "E"}${String(Math.abs(lon)).padStart(3, "0")}`;
+
+/** Names of the one-degree squares that the area and its margin touch. */
+function tilesFor(areaText, margin, index) {
+  const [w, s, e, n] = bounds(JSON.parse(areaText));
+  if (!Number.isFinite(w)) return [];
+  const names = [];
+  for (let lat = Math.floor(s - margin); lat <= Math.floor(n + margin); lat++) {
+    for (let lon = Math.floor(w - margin); lon <= Math.floor(e + margin); lon++) {
+      const name = tileName(lat, lon);
+      if (name in index.tiles) names.push(name);
+    }
+  }
+  return names;
+}
+
+async function gunzip(response) {
+  return new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).text();
+}
+
+const paint = () => new Promise((r) => setTimeout(r, 0));
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   errorBox.hidden = true;
-  const files = [...$("csv").files].sort((a, b) => a.name.localeCompare(b.name));
-  if (files.length === 0) return fail("Choose at least one FIRMS hotspot CSV file.");
   const margin = Number($("margin").value);
   if (!Number.isFinite(margin) || margin < 0) return fail("The margin must be zero or more degrees.");
   const controls = form.querySelectorAll("input, button");
+  const wasDisabled = [...controls].map((c) => c.disabled);
   controls.forEach((c) => { c.disabled = true; });
   try {
     await ready;
-    const areaFile = $("area").files[0];
-    const area = areaFile ? await areaFile.text() : EXAMPLE_AREA;
-    const builder = new AreaReportBuilder(area, JSON.stringify({ margin_deg: margin }));
-    let rows = 0;
-    for (const [i, file] of files.entries()) {
-      say(`Reading ${file.name} (${i + 1} of ${files.length})`, true);
-      // Let the page paint the line above before the heavy work.
-      await new Promise((r) => setTimeout(r, 0));
-      rows += builder.addCsv(file.name, await file.text());
+    const area = await readArea();
+    const own = picked("data-kind") === "files";
+    const options = { margin_deg: margin };
+    let rows = 0, sources = 0, what = "";
+    let builder;
+    if (own) {
+      const files = [...$("csv").files].sort((a, b) => a.name.localeCompare(b.name));
+      if (files.length === 0) throw new Error("Choose at least one FIRMS hotspot CSV file.");
+      builder = new AreaReportBuilder(area, JSON.stringify(options));
+      for (const [i, file] of files.entries()) {
+        say(`Reading ${file.name} (${i + 1} of ${files.length})`, true);
+        await paint();
+        rows += builder.addCsv(file.name, await file.text());
+      }
+      sources = files.length;
+      what = "files";
+    } else {
+      const index = await indexReady;
+      if (!index) throw new Error("The online data is not available here. Use your own files.");
+      options.record = [index.first_year, index.last_year];
+      builder = new AreaReportBuilder(area, JSON.stringify(options));
+      const names = tilesFor(area, margin, index);
+      if (names.length > MAX_TILES) {
+        throw new Error(`The area touches ${names.length} squares of data; this page takes up to ${MAX_TILES}. Use a smaller area, or the command line for a large one.`);
+      }
+      if (names.length === 0) {
+        throw new Error("No hotspot was ever recorded around this area in the online data, which covers Indonesia only. Check the coordinates.");
+      }
+      const megabytes = names.reduce((sum, name) => sum + index.tiles[name].bytes, 0) / 1e6;
+      for (const [i, name] of names.entries()) {
+        say(`Downloading data ${i + 1} of ${names.length} (${megabytes.toFixed(1)} MB in all)`, true);
+        const response = await fetch(`data/tiles/${name}.csv.gz`);
+        if (!response.ok) throw new Error(`Could not download the data square ${name} (${response.status}).`);
+        rows += builder.addCsv(name, await gunzip(response));
+      }
+      sources = names.length;
+      what = "data squares";
     }
     say("Linking detections into events", true);
-    await new Promise((r) => setTimeout(r, 0));
+    await paint();
     lastJson = builder.finish();
     builder.free();
     const report = JSON.parse(lastJson);
     render(report);
     download.hidden = false;
-    say(`Report for ${report.area.name ?? "the area"}: ${rows.toLocaleString("en")} rows read from ${files.length} files, ${report.run.rows_near_area.toLocaleString("en")} near the area.`);
+    say(`Report for ${report.area.name ?? "the area"}: ${rows.toLocaleString("en")} rows read from ${sources} ${what}, ${report.run.rows_near_area.toLocaleString("en")} near the area.`);
   } catch (e) {
+    result.hidden = true;
+    download.hidden = true;
     fail(e instanceof Error ? e.message : String(e));
   } finally {
-    controls.forEach((c) => { c.disabled = false; });
+    controls.forEach((c, i) => { c.disabled = wasDisabled[i]; });
   }
 });
 

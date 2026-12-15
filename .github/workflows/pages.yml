@@ -25,6 +25,12 @@ jobs:
       - run: wasm-pack build crates/karhutla-wasm --target web --release --out-dir ../../web/pkg
       # wasm-pack writes an ignore-everything file that would hide the package.
       - run: rm -f web/pkg/.gitignore
+      # Hotspot tiles made by `karhutla tiles`, kept on their own branch.
+      - uses: actions/checkout@v4
+        with:
+          ref: data
+          path: web/data
+      - run: rm -rf web/data/.git
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

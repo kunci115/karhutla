@@ -17,6 +17,14 @@ NASA FIRMS VIIRS 375 m hotspot CSV files. License MIT.
 Install the CLI: `cargo install --git https://github.com/kunci115/karhutla karhutla-cli`.
 The crates are not on crates.io yet; depend on them by git.
 
+## Online data
+
+`karhutla tiles` cuts FIRMS files into gzip CSV squares of one degree plus an
+`index.json` (schema `karhutla.tiles/1`: years covered, rows and bytes per
+square). The demo fetches `data/tiles/<S03_E113>.csv.gz` for the squares around
+an area and passes `record: [first_year, last_year]` from the index, because
+the rows near an area do not show quiet years.
+
 ## Inputs
 
 - Hotspots: FIRMS VIIRS CSV. Only S-NPP rows are accepted by hazard, spread and

@@ -24,6 +24,9 @@ struct Options {
     /// Keep only rows within this many degrees of the area's bounding box.
     /// Saves memory; an event that leaves this band and comes back is split.
     margin_deg: Option<f64>,
+    /// First and last year the data covers, when the rows alone cannot show
+    /// it (tiles cut around an area). Without it the rows decide.
+    record: Option<(i32, i32)>,
 }
 
 impl Default for Options {
@@ -34,6 +37,7 @@ impl Default for Options {
             gap_days: 5,
             keep_low_confidence: false,
             margin_deg: None,
+            record: None,
         }
     }
 }
@@ -70,6 +74,11 @@ impl Builder {
         }
         if !(0..=365).contains(&options.gap_days) {
             return Err("options: gap_days must be between 0 and 365".into());
+        }
+        if let Some((first, last)) = options.record {
+            if first > last || first < 1900 || last > 2200 {
+                return Err("options: record must be [first year, last year]".into());
+            }
         }
         let near = match options.margin_deg {
             None => None,
@@ -139,7 +148,18 @@ impl Builder {
             max_gap_minutes: self.options.gap_days * 1440,
         };
         let catalog = track(&kept, &linker);
-        let record = first.parts().0 as i32..=last.parts().0 as i32;
+        let seen = first.parts().0 as i32..=last.parts().0 as i32;
+        let record = match self.options.record {
+            Some((a, b)) if a <= *seen.start() && *seen.end() <= b => a..=b,
+            Some((a, b)) => {
+                return Err(format!(
+                    "the files have rows from {} to {}, outside the record {a} to {b}",
+                    seen.start(),
+                    seen.end()
+                ))
+            }
+            None => seen,
+        };
         let report = area_report(&self.area, &catalog, record, &self.options.periods)
             .map_err(|e| e.to_string())?;
         let mut value = serde_json::to_value(&report).map_err(|e| e.to_string())?;

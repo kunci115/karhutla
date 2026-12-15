@@ -199,6 +199,11 @@ for (const file of files) builder.addCsv(file.name, await file.text());
 const report = JSON.parse(builder.finish());   // schema karhutla.area-report/1
 ```
 
+The [online demo](https://kunci115.github.io/karhutla/) needs no files: it
+downloads only the one-degree squares of hotspot data around the area. Those
+squares are made with `karhutla tiles --input ... --out web/data` (373 squares
+and 40 MB for Indonesia 2012–2025) and live on the `data` branch.
+
 On the 14 files of 2012–2025 (3.5 million rows) this takes 2.8 seconds and 0.5 GB
 in Node, and gives the same years, months, return periods and summary as the
 command line on the same rows. `margin_deg` drops rows far from the area to save

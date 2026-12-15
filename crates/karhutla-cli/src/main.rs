@@ -4,6 +4,7 @@ mod hazard;
 mod loss;
 mod report;
 mod spread;
+mod tiles;
 mod validate;
 
 use clap::{Parser, Subcommand};
@@ -68,6 +69,8 @@ enum Command {
     },
     /// Fire history and return periods of one area, as one JSON report.
     Report(report::Args),
+    /// Cut hotspot files into compressed one-degree tiles for the browser demo.
+    Tiles(tiles::Args),
 }
 
 fn run_events(input: &InputArgs, link: &LinkArgs) -> Result<(), CliError> {
@@ -112,6 +115,7 @@ fn main() -> ExitCode {
         Command::Spread { command } => spread::run(&command),
         Command::Loss { command } => loss::run_command(&command),
         Command::Report(args) => report::run(&args),
+        Command::Tiles(args) => tiles::run(&args),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
