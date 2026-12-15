@@ -3,7 +3,7 @@ mod firms;
 mod geotiff;
 mod write;
 
-pub use firms::read_firms;
+pub use firms::{read_firms, read_firms_from};
 pub use geotiff::{visit_window, FloatRaster, Raster};
 pub use write::{write_catalog, InputHash, Manifest};
 

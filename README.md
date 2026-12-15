@@ -180,6 +180,30 @@ takes 4.4 seconds on the 2012–2025 files: fire in 14 of 14 years, a mean hotsp
 footprint of 18,852 ha a year, and 96,314 ha (31% of the block) in 2015. The
 fields of the report are described in [docs/report.md](docs/report.md).
 
+### In the browser
+
+The area report also runs as WebAssembly, so an interface can compute it on the
+user's machine and no file is uploaded. Build the package and open the demo:
+
+```sh
+cargo install wasm-pack
+wasm-pack build crates/karhutla-wasm --target web --release --out-dir ../../web/pkg
+(cd web && npx serve .)     # any static file server works
+```
+
+```js
+import init, { AreaReportBuilder } from "./pkg/karhutla_wasm.js";
+await init();
+const builder = new AreaReportBuilder(areaGeojson, JSON.stringify({ margin_deg: 0.25 }));
+for (const file of files) builder.addCsv(file.name, await file.text());
+const report = JSON.parse(builder.finish());   // schema karhutla.area-report/1
+```
+
+On the 14 files of 2012–2025 (3.5 million rows) this takes 2.8 seconds and 0.5 GB
+in Node, and gives the same years, months, return periods and summary as the
+command line on the same rows. `margin_deg` drops rows far from the area to save
+memory; an event that leaves that band and comes back is split.
+
 ## Limits
 
 - **Event grouping depends on what you compare it with.** Against tighter
@@ -218,6 +242,7 @@ fields of the report are described in [docs/report.md](docs/report.md).
 | `karhutla-spread` | next-day hotspot spread and its backtest |
 | `karhutla-loss` | event and year loss tables, exceedance curves |
 | `karhutla-report` | fire history of one area as one JSON report |
+| `karhutla-wasm` | the area report for the browser (WebAssembly) |
 | `karhutla-cli` | the `karhutla` command |
 
 ## License

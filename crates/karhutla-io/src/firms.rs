@@ -18,6 +18,17 @@ const COLUMNS: [&str; 10] = [
 /// Read a FIRMS VIIRS 375 m CSV. Columns are found by name; extra ones are ignored.
 pub fn read_firms(path: &Path) -> Result<Vec<Detection>, IoError> {
     let name = file_name(path);
+    let file = std::fs::File::open(path).map_err(|e| IoError::Io {
+        path: name.clone(),
+        message: e.to_string(),
+    })?;
+    read_firms_from(file, &name)
+}
+
+/// The same from any reader, such as the text of an uploaded file. `name` is
+/// used in error messages.
+pub fn read_firms_from(source: impl std::io::Read, name: &str) -> Result<Vec<Detection>, IoError> {
+    let name = name.to_string();
     let io = |e: csv::Error| IoError::Io {
         path: name.clone(),
         message: e.to_string(),
@@ -25,8 +36,7 @@ pub fn read_firms(path: &Path) -> Result<Vec<Detection>, IoError> {
     let mut reader = csv::ReaderBuilder::new()
         .flexible(true)
         .trim(csv::Trim::All)
-        .from_path(path)
-        .map_err(io)?;
+        .from_reader(source);
     let headers = reader.headers().map_err(io)?.clone();
     let find = |column: &str| {
         headers

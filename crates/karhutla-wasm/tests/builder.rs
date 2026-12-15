@@ -1,0 +1,119 @@
+use karhutla_wasm::Builder;
+
+const HEADER: &str = "latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,satellite,instrument,confidence,version,bright_ti5,frp,daynight,type\n";
+const AREA: &str = r#"{"type":"Feature","properties":{"name":"Blok A"},"geometry":
+{"type":"Polygon","coordinates":[[[110.0,-2.1],[110.1,-2.1],[110.1,-2.0],[110.0,-2.0],[110.0,-2.1]]]}}"#;
+
+fn row(lat: f64, lon: f64, date: &str, satellite: &str, confidence: &str) -> String {
+    format!(
+        "{lat:.4},{lon:.4},330,0.4,0.4,{date},0600,{satellite},VIIRS,{confidence},2,290,2.0,D,0\n"
+    )
+}
+
+/// Inside the area in 2015 and 2017, far away in 2016; a low-confidence row
+/// (dropped) shows that 2014 and 2018 were observed.
+fn files() -> (String, String) {
+    let mut early = HEADER.to_string();
+    early += &row(-9.5, 100.5, "2014-03-01", "N", "l");
+    early += &row(-2.05, 110.05, "2015-09-01", "N", "n");
+    early += &row(-2.052, 110.052, "2015-09-02", "N", "n");
+    early += &row(-3.5, 112.0, "2016-09-01", "N", "n");
+    let mut late = HEADER.to_string();
+    late += &row(-2.02, 110.02, "2017-08-10", "N", "n");
+    late += &row(-9.5, 100.5, "2018-03-01", "N", "l");
+    (early, late)
+}
+
+fn report(options: &str, order: [usize; 2]) -> serde_json::Value {
+    let (early, late) = files();
+    let texts = [("early.csv", early), ("late.csv", late)];
+    let mut b = Builder::new(AREA, options).unwrap();
+    for i in order {
+        b.add_csv(texts[i].0, &texts[i].1).unwrap();
+    }
+    serde_json::from_str(&b.finish().unwrap()).unwrap()
+}
+
+fn detections(r: &serde_json::Value) -> Vec<u64> {
+    r["years"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|y| y["detections"].as_u64().unwrap())
+        .collect()
+}
+
+#[test]
+fn builds_the_report_from_file_texts() {
+    let r = report("", [0, 1]);
+    assert_eq!(r["schema"], "karhutla.area-report/1");
+    assert_eq!(r["area"]["name"], "Blok A");
+    assert_eq!(r["record"]["seasons"], 5);
+    assert_eq!(detections(&r), [0, 2, 0, 1, 0]);
+    assert_eq!(r["run"]["files"], 2);
+    assert_eq!(r["run"]["rows_read"], 6);
+    assert_eq!(r["return_periods"].as_array().unwrap().len(), 5);
+}
+
+#[test]
+fn the_order_of_the_files_does_not_matter() {
+    assert_eq!(report("", [0, 1]), report("", [1, 0]));
+}
+
+#[test]
+fn a_margin_drops_far_rows_but_keeps_the_record_and_the_numbers_inside() {
+    let whole = report("", [0, 1]);
+    let cut = report(r#"{"margin_deg": 0.25}"#, [0, 1]);
+    assert_eq!(cut["record"], whole["record"]);
+    assert_eq!(cut["years"], whole["years"]);
+    assert_eq!(cut["run"]["rows_read"], 6);
+    assert_eq!(cut["run"]["rows_near_area"], 3);
+    assert_eq!(whole["run"]["rows_near_area"], 6);
+}
+
+#[test]
+fn options_are_read_and_checked() {
+    let r = report(
+        r#"{"periods": [3], "radius_m": 2000, "gap_days": 10}"#,
+        [0, 1],
+    );
+    assert_eq!(r["return_periods"][0]["period"], 3.0);
+    assert_eq!(r["run"]["linker"]["radius_m"], 2000.0);
+    for (options, expected) in [
+        ("{", "options"),
+        (r#"{"perods": [3]}"#, "perods"),
+        (r#"{"periods": [0.5]}"#, "period"),
+        (r#"{"radius_m": -1}"#, "radius_m"),
+        (r#"{"gap_days": 9999}"#, "gap_days"),
+        (r#"{"margin_deg": -1}"#, "margin_deg"),
+    ] {
+        let e = match Builder::new(AREA, options) {
+            Err(e) => e,
+            Ok(mut b) => {
+                let (early, _) = files();
+                b.add_csv("early.csv", &early).unwrap();
+                b.finish().expect_err(options)
+            }
+        };
+        assert!(e.contains(expected), "{options}: {e}");
+    }
+}
+
+#[test]
+fn refuses_bad_input() {
+    let e = Builder::new(r#"{"type":"Point","coordinates":[1,2]}"#, "")
+        .err()
+        .unwrap();
+    assert!(e.contains("Polygon"), "{e}");
+
+    let mut b = Builder::new(AREA, "").unwrap();
+    let e = b.finish().unwrap_err();
+    assert!(e.contains("no file"), "{e}");
+
+    let noaa = format!("{HEADER}{}", row(-2.05, 110.05, "2015-09-01", "N20", "n"));
+    let e = b.add_csv("noaa.csv", &noaa).unwrap_err();
+    assert!(e.contains("S-NPP") && e.contains("noaa.csv"), "{e}");
+
+    let e = b.add_csv("broken.csv", "latitude\n1\n").unwrap_err();
+    assert!(e.contains("broken.csv"), "{e}");
+}

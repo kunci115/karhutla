@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>karhutla: fire history of an area</title>
+<meta name="description" content="Fire history and return periods of one area from NASA FIRMS VIIRS hotspots, computed in your browser. Nothing is uploaded.">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="bar">
+  <div class="container bar-in">
+    <a class="mark" href="https://github.com/kunci115/karhutla">karhutla</a>
+    <nav><a href="https://github.com/kunci115/karhutla/blob/main/docs/report.md">Report fields</a><a href="https://github.com/kunci115/karhutla">Source</a></nav>
+  </div>
+</header>
+
+<main class="container">
+  <section class="intro">
+    <h1>Fire history of an area</h1>
+    <p class="lead">Give satellite hotspot files and a polygon. The report is computed in this page; no file leaves your computer.</p>
+  </section>
+
+  <form id="form" class="well inputs" novalidate>
+    <div class="field">
+      <label for="csv">Hotspot files</label>
+      <input id="csv" type="file" accept=".csv,text/csv" multiple required>
+      <p class="hint">FIRMS VIIRS 375 m CSV, S-NPP, one file per year. Whole years give a correct record.</p>
+    </div>
+    <div class="field">
+      <label for="area">Area</label>
+      <input id="area" type="file" accept=".geojson,.json,application/geo+json,application/json">
+      <p class="hint">GeoJSON Polygon or MultiPolygon. Leave empty to use the example block in Central Kalimantan.</p>
+    </div>
+    <div class="field narrow">
+      <label for="margin">Margin (degrees)</label>
+      <input id="margin" type="number" min="0" max="5" step="0.05" value="0.25" inputmode="decimal">
+      <p class="hint">Rows farther from the area are dropped to save memory.</p>
+    </div>
+    <div class="actions">
+      <button id="run" class="primary" type="submit">Make the report</button>
+      <button id="download" class="secondary" type="button" hidden>Download report.json</button>
+    </div>
+  </form>
+
+  <p id="status" class="status" role="status" aria-live="polite">No report yet. Choose hotspot files to begin.</p>
+  <div id="error" class="error" role="alert" hidden></div>
+
+  <div id="result" hidden>
+    <section class="figures" aria-label="Summary">
+      <div><p class="label">Area</p><p class="figure" id="f-area"></p></div>
+      <div><p class="label">Years with fire</p><p class="figure" id="f-years"></p></div>
+      <div><p class="label">Mean footprint a year</p><p class="figure" id="f-mean"></p></div>
+      <div><p class="label">Worst year</p><p class="figure" id="f-worst"></p></div>
+    </section>
+
+    <section>
+      <h2 id="chart-title">Hotspot footprint inside the area, by year</h2>
+      <div class="well chart-well">
+        <div id="chart" class="chart" role="img" aria-labelledby="chart-title"></div>
+        <div id="tip" class="tip" hidden></div>
+      </div>
+      <p class="hint">Hectares covered by hotspot detections. This is not burned area. The same numbers are in the table below.</p>
+    </section>
+
+    <section class="two">
+      <div>
+        <h2>By year</h2>
+        <div class="scroll"><table id="t-years"><thead><tr><th>Year</th><th class="num">Detections</th><th class="num">Events</th><th class="num">Footprint (ha)</th><th class="num">Share of area</th></tr></thead><tbody></tbody></table></div>
+      </div>
+      <div>
+        <h2>Return periods</h2>
+        <div class="scroll"><table id="t-periods"><thead><tr><th>Once in</th><th class="num">Footprint in a year (ha)</th><th class="num">Largest event (ha)</th><th>Note</th></tr></thead><tbody></tbody></table></div>
+        <h2 class="gap">Largest events</h2>
+        <div class="scroll"><table id="t-events"><thead><tr><th>First seen (UTC)</th><th>Last seen (UTC)</th><th class="num">Inside area (ha)</th><th class="num">Whole event (ha)</th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Read this before using the numbers</h2>
+      <ul id="caveats" class="caveats"></ul>
+    </section>
+  </div>
+</main>
+
+<footer class="container foot">
+  <p>MIT licence. Hotspot data: NASA FIRMS. A research tool, not a warning system.</p>
+</footer>
+<noscript><p class="container">This page needs JavaScript and WebAssembly to compute the report.</p></noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,183 @@
+//! The area report for the browser. Files are added one at a time, so the
+//! whole record never has to be in memory as text; nothing leaves the page.
+//!
+//! [`Builder`] is plain Rust and is what the tests use. [`AreaReportBuilder`]
+//! is the same thing exported to JavaScript.
+use karhutla_core::{BBox, Detection, Satellite, UtcMinutes};
+use karhutla_events::{filter, track, FilterConfig, SpaceTimeLinker};
+use karhutla_io::read_firms_from;
+use karhutla_report::{area_report, Area};
+use serde::Deserialize;
+use serde_json::json;
+use wasm_bindgen::prelude::*;
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct Options {
+    /// Return periods in years.
+    periods: Vec<f64>,
+    /// Linking distance in metres.
+    radius_m: f64,
+    /// Longest time between linked detections, in days.
+    gap_days: i64,
+    keep_low_confidence: bool,
+    /// Keep only rows within this many degrees of the area's bounding box.
+    /// Saves memory; an event that leaves this band and comes back is split.
+    margin_deg: Option<f64>,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            periods: vec![2.0, 5.0, 10.0, 20.0, 50.0],
+            radius_m: 1000.0,
+            gap_days: 5,
+            keep_low_confidence: false,
+            margin_deg: None,
+        }
+    }
+}
+
+pub struct Builder {
+    area: Area,
+    options: Options,
+    near: Option<BBox>,
+    detections: Vec<Detection>,
+    span: Option<(UtcMinutes, UtcMinutes)>,
+    files: usize,
+    rows_read: usize,
+}
+
+impl Builder {
+    /// `area_geojson` is a Polygon or MultiPolygon. `options_json` is a JSON
+    /// object, or empty for the defaults: `periods`, `radius_m`, `gap_days`,
+    /// `keep_low_confidence`, `margin_deg`.
+    pub fn new(area_geojson: &str, options_json: &str) -> Result<Self, String> {
+        let area = Area::from_geojson(area_geojson).map_err(|e| e.to_string())?;
+        let options: Options = if options_json.trim().is_empty() {
+            Options::default()
+        } else {
+            serde_json::from_str(options_json).map_err(|e| format!("options: {e}"))?
+        };
+        if options.periods.iter().any(|p| !p.is_finite() || *p < 1.0) {
+            return Err("options: every return period must be at least 1 year".into());
+        }
+        if !(options.radius_m.is_finite()
+            && options.radius_m > 0.0
+            && options.radius_m <= 100_000.0)
+        {
+            return Err("options: radius_m must be between 0 and 100000 metres".into());
+        }
+        if !(0..=365).contains(&options.gap_days) {
+            return Err("options: gap_days must be between 0 and 365".into());
+        }
+        let near = match options.margin_deg {
+            None => None,
+            Some(m) if m.is_finite() && m >= 0.0 => {
+                let b = area.bbox();
+                Some(BBox {
+                    west: b.west - m,
+                    south: b.south - m,
+                    east: b.east + m,
+                    north: b.north + m,
+                })
+            }
+            Some(_) => return Err("options: margin_deg must be zero or more degrees".into()),
+        };
+        Ok(Self {
+            area,
+            options,
+            near,
+            detections: Vec::new(),
+            span: None,
+            files: 0,
+            rows_read: 0,
+        })
+    }
+
+    /// Adds the text of one FIRMS VIIRS CSV file. Returns the number of rows
+    /// read. A file with another satellite than S-NPP is refused whole.
+    pub fn add_csv(&mut self, name: &str, text: &str) -> Result<usize, String> {
+        let rows = read_firms_from(text.as_bytes(), name).map_err(|e| e.to_string())?;
+        if let Some(d) = rows.iter().find(|d| d.satellite != Satellite::SNpp) {
+            return Err(format!(
+                "{name}: this report uses S-NPP only, and the file also has satellite {}",
+                d.satellite.code()
+            ));
+        }
+        // The record is the period the files cover, also where rows are dropped.
+        for d in &rows {
+            self.span = Some(match self.span {
+                Some((first, last)) => (first.min(d.time), last.max(d.time)),
+                None => (d.time, d.time),
+            });
+        }
+        let count = rows.len();
+        self.rows_read += count;
+        self.files += 1;
+        let near = self.near;
+        self.detections.extend(
+            rows.into_iter()
+                .filter(|d| near.is_none_or(|b| b.contains(d.lat, d.lon))),
+        );
+        Ok(count)
+    }
+
+    /// The report as JSON, with the layout of `karhutla report` plus a `run`
+    /// block that says what it was made from.
+    pub fn finish(&self) -> Result<String, String> {
+        let Some((first, last)) = self.span else {
+            return Err("no file with detections was added".into());
+        };
+        let config = FilterConfig {
+            drop_low_confidence: !self.options.keep_low_confidence,
+            ..Default::default()
+        };
+        let (kept, _) = filter(self.detections.clone(), &config);
+        let linker = SpaceTimeLinker {
+            radius_m: self.options.radius_m,
+            max_gap_minutes: self.options.gap_days * 1440,
+        };
+        let catalog = track(&kept, &linker);
+        let record = first.parts().0 as i32..=last.parts().0 as i32;
+        let report = area_report(&self.area, &catalog, record, &self.options.periods)
+            .map_err(|e| e.to_string())?;
+        let mut value = serde_json::to_value(&report).map_err(|e| e.to_string())?;
+        value["run"] = json!({
+            "library_version": env!("CARGO_PKG_VERSION"),
+            "files": self.files,
+            "rows_read": self.rows_read,
+            "rows_near_area": self.detections.len(),
+            "filter": {
+                "keep_low_confidence": self.options.keep_low_confidence,
+                "margin_deg": self.options.margin_deg,
+            },
+            "linker": linker,
+        });
+        serde_json::to_string(&value).map_err(|e| e.to_string())
+    }
+}
+
+/// JavaScript: `const b = new AreaReportBuilder(areaGeojson, optionsJson);`
+/// `b.addCsv(name, text)` for each file, then `JSON.parse(b.finish())`.
+#[wasm_bindgen]
+pub struct AreaReportBuilder(Builder);
+
+#[wasm_bindgen]
+impl AreaReportBuilder {
+    #[wasm_bindgen(constructor)]
+    pub fn new(area_geojson: &str, options_json: &str) -> Result<AreaReportBuilder, JsError> {
+        Builder::new(area_geojson, options_json)
+            .map(Self)
+            .map_err(|e| JsError::new(&e))
+    }
+
+    #[wasm_bindgen(js_name = addCsv)]
+    pub fn add_csv(&mut self, name: &str, text: &str) -> Result<usize, JsError> {
+        self.0.add_csv(name, text).map_err(|e| JsError::new(&e))
+    }
+
+    pub fn finish(&self) -> Result<String, JsError> {
+        self.0.finish().map_err(|e| JsError::new(&e))
+    }
+}

@@ -122,3 +122,15 @@ fn missing_file_is_an_io_error() {
         Err(IoError::Io { .. })
     ));
 }
+
+#[test]
+fn reading_from_memory_gives_the_same_rows_as_reading_the_file() {
+    let path = fixture("viirs.csv");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let from_memory = karhutla_io::read_firms_from(text.as_bytes(), "upload.csv").unwrap();
+    assert_eq!(from_memory, read_firms(&path).unwrap());
+    assert!(!from_memory.is_empty());
+
+    let e = karhutla_io::read_firms_from("latitude\n1\n".as_bytes(), "upload.csv").unwrap_err();
+    assert!(e.to_string().contains("upload.csv"), "{e}");
+}
