@@ -6,7 +6,7 @@
   <a href="https://github.com/kunci115/karhutla/actions/workflows/ci.yml"><img src="https://github.com/kunci115/karhutla/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <img src="https://img.shields.io/badge/rust-stable-orange" alt="Rust stable">
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT">
-  <img src="https://img.shields.io/badge/status-v0.5-yellow" alt="v0.5">
+  <img src="https://img.shields.io/badge/status-v0.7-yellow" alt="v0.7">
 </p>
 
 *Karhutla* (**ke**ba**kar**an **hut**an dan **la**han) is the Indonesian term for
@@ -50,6 +50,15 @@ flowchart LR
   JSON report with the hotspot history, the share of the area under hotspots
   each year, the days the satellite data is missing, and ranked worst years.
   Also in the browser, on a map, in English and Indonesian.
+- **Screening many plots:** `--per-feature` gives one report for each polygon of
+  a collection and a `summary.csv` with the peat shares (`--peat`) and the years
+  with fire since a cut-off year (`--since 2021`); 100 plots take seconds.
+- **Several satellites, one at a time:** S-NPP, NOAA-20 and NOAA-21 files each
+  make their own record, in the report, the MCP server, the tiles and the demo.
+  S-NPP's feed ended on 2 November 2026; NOAA-20 continues.
+- **Output for big data tools:** footprints as GeoJSON, or as GeoParquet with
+  `events --parquet` (7.6 MB against 102 MB for Indonesia 2019).
+- **An MCP server** so an AI agent can ask for the fire history of a polygon.
 - **Deterministic:** the same input and configuration give the same bytes at any
   thread count and row order.
 - **Pure Rust** library and CLI, with no system GIS libraries to install.
@@ -57,7 +66,7 @@ flowchart LR
 ## Install
 
 ```sh
-cargo install karhutla-cli        # from crates.io, version 0.7.0
+cargo install karhutla-cli        # from crates.io, version 0.7.0 (main has more: --peat and --since in reports, GeoParquet, NOAA-20)
 cargo install --git https://github.com/kunci115/karhutla karhutla-cli   # the newest code
 ```
 
@@ -251,6 +260,10 @@ squares are made with `karhutla tiles --input ... --extra-input ... --out web/da
 (373 squares and 46 MB for Indonesia 2012–2026) and live on the `data` branch.
 2026 comes from the FIRMS area API (`scripts/fetch_firms_api.sh`) and stops on
 2 November, when the S-NPP feed ended; the page says so next to the numbers.
+A selector on the page switches to NOAA-20 (2018 to 14 December 2026, 367
+squares and 23 MB in `data/noaa20/`, made with `--cells-from` the Indonesian
+S-NPP files because NOAA-20 has no Indonesia-only file); a report never mixes
+the two.
 
 On the 14 files of 2012–2025 (3.5 million rows) this takes 2.8 seconds and 0.5 GB
 in Node, and gives the same years, months, return periods and summary as the
@@ -263,7 +276,11 @@ memory; an event that leaves that band and comes back is split.
   reference settings the 1 km / 5 day default does better than 2 km / 10 days.
   Event counts and sizes change a lot with these values.
 - The footprint is the area covered by hotspot detections. **It is not burned
-  area.** Swath orientation is ignored.
+  area, and the ratio depends on the place:** 2 to 3 times larger in Indonesia,
+  about half in the Cerrado and the Amazon arc of Brazil
+  ([docs/brazil-test.md](docs/brazil-test.md)). Swath orientation is ignored.
+- The checks were made mainly in Indonesia, with one in Brazil. Elsewhere,
+  check the ratio against a burned-area map before using the footprint as a size.
 - Clouds, smoke and smouldering peat fires can be missed by the satellite, and
   the satellite itself is sometimes down (see the days without data in a report).
 - Events are groups of hotspots close in space and time, not a count of fires.
