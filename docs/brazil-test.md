@@ -50,9 +50,13 @@ from 2012 to 2024, and 0.11 in 2025.
 Likely reasons, none tested here: Cerrado and pasture fires are fast grass fires
 that can burn between two satellite passes (S-NPP passes once by day); the
 reference marks a whole 1 km pixel, which overstates small burns; and the
-footprint counts 375 m cells only where a hotspot fell. The 2025 value is
-unexplained and the hotspot count is lower that year; it should be checked
-before anyone relies on it (a change in the satellite's orbit is a guess).
+footprint counts 375 m cells only where a hotspot fell. The 2025 value is a mismatch of the two sources, not a
+data hole: S-NPP rows are present every month, but in August and September 2025
+the box has 90,869 and 138,522 hotspots against 507,228 and 673,470 in 2024
+(2024 was extreme), while INPE maps nearly as many burned blocks in 2025
+(1,917) as in 2024 (2,052). Why is not known: a quieter season that INPE
+overstates, a change in S-NPP's overpass, or provisional INPE data are all
+possible and none was tested. Treat the 2025 numbers as unreliable.
 
 ## The trigger test
 
