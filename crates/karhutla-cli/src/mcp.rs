@@ -15,14 +15,15 @@ const PROTOCOL: &str = "2025-03-26";
 
 #[derive(clap::Args)]
 pub struct Args {
-    /// FIRMS VIIRS S-NPP CSV files, or a directory of them. The record is the
-    /// years these files cover.
+    /// FIRMS VIIRS CSV files of one satellite (S-NPP, NOAA-20 or NOAA-21), or a
+    /// directory of them. The record is the years these files cover.
     #[arg(long, required = true, num_args = 1..)]
     input: Vec<PathBuf>,
 }
 
 struct Data {
     catalog: Catalog,
+    satellite: Satellite,
     record: std::ops::RangeInclusive<i32>,
     gaps: Vec<DataGap>,
     inputs: Vec<InputHash>,
@@ -37,13 +38,22 @@ fn load(files: &[PathBuf]) -> Result<Data, CliError> {
         inputs.push(hash(path)?);
     }
     inputs.sort_by(|a, b| (&a.sha256, &a.file_name).cmp(&(&b.sha256, &b.file_name)));
-    if let Some(d) = all.iter().find(|d| d.satellite != Satellite::SNpp) {
+    // One satellite per server: two of them see different hotspots, and their
+    // counts cannot be added.
+    let satellites: std::collections::BTreeSet<Satellite> =
+        all.iter().map(|d| d.satellite).collect();
+    if satellites.len() > 1 {
         return Err(format!(
-            "this server uses S-NPP only, and the input also has satellite {}",
-            d.satellite.code()
+            "the input has more than one satellite ({}); a server uses one satellite at a time",
+            satellites
+                .iter()
+                .map(|s| s.code())
+                .collect::<Vec<_>>()
+                .join(", ")
         )
         .into());
     }
+    let satellite = satellites.into_iter().next().unwrap_or(Satellite::SNpp);
     let (Some(first), Some(last)) = (
         all.iter().map(|d| d.time).min(),
         all.iter().map(|d| d.time).max(),
@@ -60,6 +70,7 @@ fn load(files: &[PathBuf]) -> Result<Data, CliError> {
     };
     Ok(Data {
         catalog: track(&kept, &linker),
+        satellite,
         record,
         gaps,
         inputs,
@@ -126,6 +137,7 @@ impl Server {
     fn data_info(&mut self) -> Result<Value, String> {
         let d = self.data()?;
         Ok(json!({
+            "satellite": d.satellite.name(),
             "record": { "first_year": d.record.start(), "last_year": d.record.end() },
             "data_gaps": d.gaps,
             "inputs": d.inputs,
@@ -158,6 +170,7 @@ impl Server {
         report
             .set_data_gaps(d.gaps.clone())
             .map_err(|e| e.to_string())?;
+        report.set_satellite(d.satellite.name());
         let mut value = serde_json::to_value(&report).map_err(|e| e.to_string())?;
         value["run"] = json!({
             "library_version": env!("CARGO_PKG_VERSION"),

@@ -125,12 +125,14 @@ fn reports_an_area_and_the_data_it_rests_on() {
         serde_json::from_str(v["result"]["content"][0]["text"].as_str().unwrap()).unwrap()
     };
     let info = text(&out[0]);
+    assert_eq!(info["satellite"], "S-NPP");
     assert_eq!(info["record"]["first_year"], 2014);
     assert_eq!(info["record"]["last_year"], 2018);
     assert_eq!(info["inputs"].as_array().unwrap().len(), 2);
     assert!(info["data_gaps"].is_array());
     let r = text(&out[1]);
     assert_eq!(r["schema"], "karhutla.area-report/1");
+    assert_eq!(r["satellite"], "S-NPP");
     assert_eq!(r["area"]["name"], "Blok A");
     assert_eq!(r["summary"]["years_with_fire"], 2);
     assert!(r["years"][1]["days_without_data"].as_u64().is_some());
@@ -173,4 +175,46 @@ fn refuses_to_start_on_bad_input() {
         .unwrap();
     assert_eq!(run.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&run.stderr).contains("nonexistent"));
+}
+
+#[test]
+fn serves_one_noaa_20_record_and_refuses_a_mix() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("mcp-noaa20");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut j = HEADER.to_string();
+    j += &row(-2.05, 110.05, "2019-09-01", "N20", "n");
+    let mut n = HEADER.to_string();
+    n += &row(-2.05, 110.05, "2019-09-01", "N", "n");
+    std::fs::write(dir.join("j.csv"), j).unwrap();
+    std::fs::write(dir.join("n.csv"), n).unwrap();
+    let out = session(
+        &[dir.join("j.csv")],
+        &[
+            call(1, "data_info", json!({})),
+            call(2, "area_report", json!({ "area": AREA })),
+        ],
+    );
+    let text = |v: &Value| -> Value {
+        assert_eq!(v["result"]["isError"], false, "{v}");
+        serde_json::from_str(v["result"]["content"][0]["text"].as_str().unwrap()).unwrap()
+    };
+    assert_eq!(text(&out[0])["satellite"], "NOAA-20");
+    let r = text(&out[1]);
+    assert_eq!(r["satellite"], "NOAA-20");
+    assert!(
+        r["caveats"].to_string().contains("NOAA-20 alone"),
+        "{}",
+        r["caveats"]
+    );
+
+    let mix = session(
+        &[dir.join("j.csv"), dir.join("n.csv")],
+        &[call(1, "data_info", json!({}))],
+    );
+    assert_eq!(mix[0]["result"]["isError"], true);
+    assert!(mix[0]["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("one satellite at a time"));
 }

@@ -7,7 +7,7 @@ can ask for the hotspot history of an area without writing any code. Nothing is
 written to disk and nothing leaves the machine.
 
 The hotspot files are read on the first request and kept in memory: 4 seconds
-and about 1.2 GB for Indonesia 2012–2025. Only S-NPP files are accepted
+and about 1.2 GB for Indonesia 2012–2025. Files of one satellite are accepted (S-NPP, NOAA-20 or NOAA-21; `data_info` and every report name it)
 (`karhutla report` takes one satellite per run).
 
 ## Set it up
@@ -26,7 +26,7 @@ For Claude Desktop or any client with an `mcpServers` setting:
 ```
 
 For Claude Code: `claude mcp add karhutla -- karhutla mcp --input /path/to/data/firms`.
-Use a directory that holds only S-NPP `.csv` files, or list the files.
+Use a directory that holds the `.csv` files of one satellite, or list the files. Two satellites in one server are refused.
 
 ## Tools
 
