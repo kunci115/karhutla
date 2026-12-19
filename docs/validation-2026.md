@@ -143,3 +143,30 @@ Reading it:
   record is 9 seasons, not 15.
 - So NOAA-20 is the way to keep a record going after S-NPP's feed ended, as a
   record of its own: its return periods rest on 9 seasons and say less.
+
+## Plot screening on both satellites
+
+Run on 2026-12-19. The 100 public plantation plots of
+[plot-screening-test.md](plot-screening-test.md) were screened once with S-NPP
+and once with NOAA-20, over the same years (2018 to 2025; NOAA-20 starts in
+April 2018), with `report --per-feature --since 2021` and the same peat map.
+
+| Check | S-NPP | NOAA-20 |
+|---|---|---|
+| Plots with a hotspot in 2018 to 2025 | 31 | 28 (24 in both, 11 differ) |
+| Plots with a hotspot in 2021 to 2025 | 13 | 20 (11 differ) |
+| Total mean annual footprint (ha) | 338 | 418 |
+| Total footprint in 2021 to 2025 (ha) | 1,561 | 1,884 |
+
+- NOAA-20 reads about 20 to 25 % more footprint than S-NPP on these plots, and
+  the two do not flag the same plots: about one plot in ten changes between
+  "fire" and "no fire", and mostly the small ones. Plots are small (100 to 5,000
+  ha), so a single hotspot decides.
+- The ranking of plots agrees fairly well: rank correlation 0.80 for the mean
+  annual footprint, 0.68 for 2021 to 2025; the large totals correlate at 0.97
+  to 0.98. 8 of the 10 plots with the most footprint are the same.
+- The peat shares are identical (they do not use the satellite).
+- Reading: either satellite is good for ranking plots, neither is a verdict on
+  one plot. A screening that lists "no hotspot" for a plot should say which
+  satellite was used, and a plot that matters should be run on both. This is one
+  draw of 100 plots in Indonesia; no burned-area reference was used.
