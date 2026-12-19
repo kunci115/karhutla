@@ -338,7 +338,8 @@ memory; an event that leaves that band and comes back is split.
   against INPE burned area at 1 km; [docs/brazil-test.md](docs/brazil-test.md)).
   The footprint was about half of the burned area, not 2 to 3 times: the
   Indonesian ratio does not travel. Canada (NBAC, 2021 and 2023) gave about 1
-  ([docs/canada-test.md](docs/canada-test.md)). Africa is still open
+  ([docs/canada-test.md](docs/canada-test.md)) and one MODIS tile in southern
+  Africa about 0.9 ([docs/africa-test.md](docs/africa-test.md))
 - [x] **Easier start in the demo**: type a point (latitude, longitude, decimal comma accepted) and a radius
   instead of four corner numbers, and copy a short summary to paste in a chat. No place-name search yet:
   that needs an outside service, which would break "nothing leaves the page".
