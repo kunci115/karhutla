@@ -356,6 +356,9 @@ memory; an event that leaves that band and comes back is split.
   itself needs an Earthdata login and a conversion to GeoTIFF
 - [x] **An npm package build** (`scripts/build_npm.sh`); publishing it needs an npm
   account
+- [x] **A guide for journalists** on concessions and plantations: where boundaries come from,
+  their licences, how to load them, and how not to over-read the numbers ([docs/journalists.md](docs/journalists.md)).
+  No company names or boundaries are shipped: the licences of the common sources are unclear
 - [ ] **A Python wheel** over the same report (in a separate repository)
 - [x] **An MCP server** (`karhutla mcp`) so an agent can ask for an area report
 - [x] **A parametric-trigger test** against MCD64A1 burned area
