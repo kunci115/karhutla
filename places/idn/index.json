@@ -1,0 +1,26 @@
+{
+ "country": "Indonesia",
+ "source": "Badan Pusat Statistik (BPS - Statistics Indonesia), via OCHA ROAP on HDX (COD-AB Indonesia, version 01, 2020)",
+ "licence": "CC BY-IGO",
+ "url": "https://data.humdata.org/dataset/cod-ab-idn",
+ "levels": {
+  "2": "Regency or city",
+  "3": "District",
+  "4": "Village"
+ },
+ "schema": "karhutla.places/1",
+ "places": 89503,
+ "groups": 522,
+ "simplified_deg": 0.0005,
+ "fields": [
+  "name",
+  "parent",
+  "level",
+  "group",
+  "id",
+  "west",
+  "south",
+  "east",
+  "north"
+ ]
+}

@@ -1,0 +1,24 @@
+{
+ "country": "Brazil",
+ "source": "Instituto Brasileiro de Geografia e Estatística (IBGE), OCHA ROLAC, via geoBoundaries (gbOpen, ADM2, 2020)",
+ "licence": "CC BY 3.0 IGO",
+ "url": "https://www.geoboundaries.org",
+ "levels": {
+  "2": "Municipality"
+ },
+ "schema": "karhutla.places/1",
+ "places": 5570,
+ "groups": 200,
+ "simplified_deg": 0.0005,
+ "fields": [
+  "name",
+  "parent",
+  "level",
+  "group",
+  "id",
+  "west",
+  "south",
+  "east",
+  "north"
+ ]
+}
