@@ -39,6 +39,10 @@ enum Command {
         /// `--features parquet`.
         #[arg(long)]
         parquet: bool,
+        /// Also write footprints.fgb (FlatGeobuf, with a spatial index). Needs
+        /// a build with `--features flatgeobuf`.
+        #[arg(long)]
+        flatgeobuf: bool,
     },
     /// Score linking radius and gap combinations against a reference.
     Calibrate {
@@ -80,9 +84,17 @@ enum Command {
     Tiles(tiles::Args),
 }
 
-fn run_events(input: &InputArgs, link: &LinkArgs, parquet: bool) -> Result<(), CliError> {
+fn run_events(
+    input: &InputArgs,
+    link: &LinkArgs,
+    parquet: bool,
+    flatgeobuf: bool,
+) -> Result<(), CliError> {
     if parquet && !cfg!(feature = "parquet") {
         return Err("this build has no Parquet output; install with `cargo install karhutla-cli --features parquet`".into());
+    }
+    if flatgeobuf && !cfg!(feature = "flatgeobuf") {
+        return Err("this build has no FlatGeobuf output; install with `cargo install karhutla-cli --features flatgeobuf`".into());
     }
     let loaded = input.load()?;
     let linker = link.linker();
@@ -98,6 +110,10 @@ fn run_events(input: &InputArgs, link: &LinkArgs, parquet: bool) -> Result<(), C
     #[cfg(feature = "parquet")]
     if parquet {
         karhutla_io::write_footprints_parquet(&input.out.join("footprints.parquet"), &catalog)?;
+    }
+    #[cfg(feature = "flatgeobuf")]
+    if flatgeobuf {
+        karhutla_io::write_footprints_flatgeobuf(&input.out.join("footprints.fgb"), &catalog)?;
     }
     let out: &PathBuf = &input.out;
     println!(
@@ -116,9 +132,10 @@ fn main() -> ExitCode {
             input,
             link,
             parquet,
+            flatgeobuf,
         } => input
             .init_threads()
-            .and_then(|()| run_events(&input, &link, parquet)),
+            .and_then(|()| run_events(&input, &link, parquet, flatgeobuf)),
         Command::Calibrate { input, reference } => input
             .init_threads()
             .and_then(|()| calibrate::run(&input, &reference)),

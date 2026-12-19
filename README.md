@@ -85,6 +85,9 @@ Download VIIRS 375 m detections as CSV from
 # With --parquet (needs `cargo install karhutla-cli --features parquet`; the prebuilt
 # binaries have it) it also writes footprints.parquet, GeoParquet 1.1: Indonesia
 # 2019 is 7.6 MB against 102 MB of GeoJSON, and opens in QGIS, GeoPandas and DuckDB.
+# With --flatgeobuf (a build with `--features flatgeobuf`) it writes footprints.fgb, a
+# FlatGeobuf file with a spatial index for web maps: a test box in Kalimantan was
+# 0.9 MB against 2.7 MB of GeoJSON.
 karhutla events --input firms.csv --out out/ \
   [--bbox west,south,east,north] [--radius-m 1000] [--gap-days 5] \
   [--peat peat.tif] [--landcover cover.tif]
@@ -324,7 +327,8 @@ memory; an event that leaves that band and comes back is split.
   Checked by reading the file back in Rust and in DuckDB 2.0 (spatial extension): it is read as a native
   geometry column in CRS84, all 2,254 test polygons valid, total area equal to the GeoJSON to every digit.
   Not yet opened in GeoPandas
-- [ ] **FlatGeobuf** output, if someone needs it for web maps
+- [x] **FlatGeobuf** footprints (`events --flatgeobuf`, optional feature, with a spatial
+  index for web maps). Opened with GDAL: same polygons and area as the GeoJSON; not yet tried in a web map
 - [ ] **Pick a village or district** on the map (needs boundary data with a
   licence that allows redistribution)
 - [x] **Peat per polygon**: `karhutla report --peat peat.tif` gives the share of

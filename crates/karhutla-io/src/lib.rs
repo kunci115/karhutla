@@ -1,11 +1,15 @@
 //! File readers and writers for karhutla.
 mod firms;
+#[cfg(feature = "flatgeobuf")]
+mod flatgeobuf;
 mod geotiff;
 #[cfg(feature = "parquet")]
 mod parquet;
 mod write;
 
 pub use firms::{read_firms, read_firms_from};
+#[cfg(feature = "flatgeobuf")]
+pub use flatgeobuf::write_footprints_flatgeobuf;
 pub use geotiff::{burned_hectares, visit_window, FloatRaster, Raster};
 #[cfg(feature = "parquet")]
 pub use parquet::write_footprints_parquet;

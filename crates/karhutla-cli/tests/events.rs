@@ -434,3 +434,28 @@ fn parquet_writes_the_footprints_next_to_the_other_files() {
         assert!(d.join("out").join(f).exists(), "{f}");
     }
 }
+
+#[test]
+fn flatgeobuf_without_the_feature_says_how_to_get_it() {
+    if cfg!(feature = "flatgeobuf") {
+        return;
+    }
+    let d = dir("fgb-off");
+    let o = events(&write_input(&d, &rows()), &d.join("out"), &["--flatgeobuf"]);
+    assert_eq!(o.status.code(), Some(2));
+    let message = String::from_utf8_lossy(&o.stderr);
+    assert!(message.contains("--features flatgeobuf"), "{message}");
+}
+
+#[cfg(feature = "flatgeobuf")]
+#[test]
+fn flatgeobuf_writes_the_footprints_next_to_the_other_files() {
+    let d = dir("fgb-on");
+    let o = events(&write_input(&d, &rows()), &d.join("out"), &["--flatgeobuf"]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let bytes = std::fs::read(d.join("out").join("footprints.fgb")).unwrap();
+    assert_eq!(&bytes[..3], b"fgb");
+    for f in FILES {
+        assert!(d.join("out").join(f).exists(), "{f}");
+    }
+}
