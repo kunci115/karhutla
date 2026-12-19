@@ -15,13 +15,24 @@ const PLACES = [
 const TEXT = {
   en: {
     other: "Bahasa Indonesia", source: "Source", title: "Where have fire hotspots been detected?",
-    lead: "Pick a place in Indonesia. You get its record of satellite fire hotspots, {years}.",
+    lead: "Pick a place. You get its record of satellite fire hotspots, {years}.",
+    cellsMany: (n) => `This place has ${n} squares with hotspots, too many to draw. The numbers below cover all of them; pick a smaller place to see the squares.`,
+    "m-name": "Name", "m-point": "Point", "m-box": "Box", "m-file": "File",
+    search: "Type a village, district or municipality",
+    "search-help": "Indonesia (villages, districts, regencies) and Brazil (municipalities). The list of names is part of this page, so what you type is sent nowhere. After a pick, click any outline on the map to move to a neighbour.",
+    searchLoading: "Loading the list of names…", searchNone: "No place with that name in the list. Try fewer letters, or use Point or Box.",
+    searchFail: "The list of names is not available here. Use Point, Box or File.",
+    loadingPlace: "Loading the outline of the place…", errPlace: "The outline of that place could not be loaded.",
+    levels: { idn: { 2: "Regency or city", 3: "District", 4: "Village" }, bra: { 2: "Municipality" } }, countries: { idn: "Indonesia", bra: "Brazil" },
+    examples: "Or start from an example", "file-help": "A farm, a concession, a park: any outline you have. It is read in this browser and not sent anywhere.",
+    "sat-old": "Older satellite", "sat-old-d": "S-NPP, 2012 to Nov 2026", "sat-new": "Newer satellite", "sat-new-d": "NOAA-20, 2018 to now",
+    "foot-places": "Place outlines: Indonesia from Badan Pusat Statistik (BPS) through OCHA on HDX, CC BY-IGO; Brazil from IBGE through geoBoundaries, CC BY 3.0 IGO. Simplified to about 50 m; they can differ from official boundaries.",
     satellite: "Satellite", satSnpp: "Older satellite (S-NPP), 2012 to Nov 2026, ended", satN20: "Newer satellite (NOAA-20), 2018 to Dec 2026",
-    point: "Or type a point: latitude, longitude", pointgo: "Use this point", "point-help": "Paste it from a map app. The place becomes a square around the point, with this radius.",
+    point: "Latitude, longitude", pointgo: "Use this point", "point-help": "Paste it from a map app. The place becomes a square around the point, with this radius.",
     errPoint: "I could not read that. Type two numbers, latitude then longitude, for example -2.2, 113.9.",
     share: "Copy a short summary", shared: "Summary copied",
     shareText: (headline, url) => `${headline} Source: NASA satellite hotspots (VIIRS), read with karhutla. Hotspots are not the same as burned land. ${url}`,
-    place: "Pick a place", custom: "The box I drew", draw: "Or draw a box on the map", drawing: "Drag on the map to draw the box",
+    place: "Pick a place", custom: "The box I drew", draw: "Draw a box on the map", drawing: "Drag on the map to draw the box",
     run: "Show fire history", idle: "Nothing is uploaded. Only the data around the place is downloaded.",
     advanced: "More options", west: "West", south: "South", east: "East", north: "North",
     burnedfiles: "Have a map of burned land? Add it to compare (optional)",
@@ -35,7 +46,7 @@ const TEXT = {
     burnedHint: (years, fp, burned, ratio, of) => `Compared over ${years}${of}: ${fp} ha under hotspots against ${burned} ha burned on your map, a ratio of ${ratio}. These are two different ways of measuring, so this is not a score of right or wrong; it changes with place and vegetation (about 2 to 3 in the Indonesia check, about 0.5 in central Brazil).${years.includes(",") ? "" : " Only one year, so treat it as a rough comparison."}`,
     burnedOther: (name, n) => `${name}: nothing in your place is marked 1, so no burned land was counted. This map may use other codes (${n} pixels have a higher value). Only 1 counts as burned.`,
     burnedNone: (name) => `${name}: nothing in your place is marked 1, so no burned land was counted. Either nothing burned here that year, or the map uses other codes.`,
-    areafile: "Or a file with the outline of the place (GeoJSON or KML)", ownfiles: "Use my own NASA hotspot files (CSV) instead of the online data",
+    areafile: "A file with the outline of the place (GeoJSON or KML)", ownfiles: "Use my own NASA hotspot files (CSV) instead of the online data",
     margin: "Extra distance around the place (degrees; 0.25 is about 28 km)", legend: "Years each square was hit (a square is 375 m)", "legend-note": "Squares are counted one by one, so the most-hit square can have fewer years than the whole place. Click a square to read its count.", "f-years-hint": "A year counts if even one hotspot touched the place.",
     "square-hit": (a, b) => `This square was hit in ${a} of ${b} years`,
     "f-area": "Size of the place", "f-years": "Years with any hotspot in the place", "f-mean": "Area covered by hotspots, yearly average", "f-worst": "Worst year",
@@ -62,9 +73,9 @@ const TEXT = {
     headline: (r, ha, pct) => r.summary.years_with_fire === 0
       ? `No hotspot was detected here in ${r.record.seasons} years of satellite record.`
       : `Satellites saw at least one hotspot here in ${r.summary.years_with_fire} of ${r.record.seasons} years. The worst year was ${r.summary.worst_year}, when hotspots covered ${ha(r.summary.worst_year_footprint_ha)} ha (${pct} of the place).`,
-    pick: "Pick an example place…", "no-box": "No place yet. Draw a box on the map, or pick an example.", errNoBox: "Draw a box on the map first, or pick an example place.",
+    pick: "Pick an example place…", "no-box": "No place yet.", errNoBox: "Pick a place first: type a name, give a point, draw a box or choose a file.",
     errBox: "The box needs west smaller than east and south smaller than north.",
-    errNone: "No hotspot was ever recorded around this place in the online data, which covers Indonesia only. Check the place.",
+    errNone: "The online data has nothing around this place. It covers Indonesia (both satellites) and central and northern Brazil (older satellite only). For another country, use your own NASA files under More options.",
     errLarge: (n, max) => `This place is too large for the page (${n} data squares, the limit is ${max}). Pick a smaller place.`,
     errData: "The online data is not available here. Use your own files under More options.",
     errTile: (name, code) => `Could not download the data square ${name} (${code}).`,
@@ -79,13 +90,24 @@ const TEXT = {
   },
   id: {
     other: "English", source: "Kode sumber", title: "Di mana titik panas pernah terdeteksi?",
-    lead: "Pilih satu tempat di Indonesia. Anda mendapat catatan titik panas satelit di sana, {years}.",
+    lead: "Pilih satu tempat. Anda mendapat catatan titik panas satelit di sana, {years}.",
+    cellsMany: (n) => `Tempat ini punya ${n} kotak bertitik panas, terlalu banyak untuk digambar. Angka di bawah mencakup semuanya; pilih tempat yang lebih kecil untuk melihat kotaknya.`,
+    "m-name": "Nama", "m-point": "Titik", "m-box": "Kotak", "m-file": "File",
+    search: "Ketik nama desa, kecamatan, atau kabupaten",
+    "search-help": "Indonesia (desa, kecamatan, kabupaten) dan Brasil (munisipalitas). Daftar nama ikut di halaman ini, jadi yang Anda ketik tidak dikirim ke mana pun. Setelah memilih, klik garis batas di peta untuk pindah ke tetangganya.",
+    searchLoading: "Memuat daftar nama…", searchNone: "Tidak ada tempat dengan nama itu di daftar. Coba lebih sedikit huruf, atau pakai Titik atau Kotak.",
+    searchFail: "Daftar nama tidak tersedia di sini. Pakai Titik, Kotak, atau File.",
+    loadingPlace: "Memuat batas tempat…", errPlace: "Batas tempat itu tidak bisa dimuat.",
+    levels: { idn: { 2: "Kabupaten/kota", 3: "Kecamatan", 4: "Desa/kelurahan" }, bra: { 2: "Munisipalitas" } }, countries: { idn: "Indonesia", bra: "Brasil" },
+    examples: "Atau mulai dari contoh", "file-help": "Kebun, konsesi, taman nasional: batas apa pun yang Anda punya. File dibaca di browser ini dan tidak dikirim ke mana pun.",
+    "sat-old": "Satelit lama", "sat-old-d": "S-NPP, 2012 sampai Nov 2026", "sat-new": "Satelit baru", "sat-new-d": "NOAA-20, 2018 sampai kini",
+    "foot-places": "Batas tempat: Indonesia dari Badan Pusat Statistik (BPS) lewat OCHA di HDX, CC BY-IGO; Brasil dari IBGE lewat geoBoundaries, CC BY 3.0 IGO. Disederhanakan sampai sekitar 50 m; bisa berbeda dari batas resmi.",
     satellite: "Satelit", satSnpp: "Satelit lama (S-NPP), 2012 sampai Nov 2026, sudah berhenti", satN20: "Satelit baru (NOAA-20), 2018 sampai Des 2026",
-    point: "Atau ketik satu titik: lintang, bujur", pointgo: "Pakai titik ini", "point-help": "Tempel dari aplikasi peta. Tempatnya menjadi persegi di sekitar titik itu, sejauh radius ini.",
+    point: "Lintang, bujur", pointgo: "Pakai titik ini", "point-help": "Tempel dari aplikasi peta. Tempatnya menjadi persegi di sekitar titik itu, sejauh radius ini.",
     errPoint: "Saya tidak bisa membacanya. Ketik dua angka, lintang lalu bujur, misalnya -2.2, 113.9.",
     share: "Salin ringkasan singkat", shared: "Ringkasan disalin",
     shareText: (headline, url) => `${headline} Sumber: titik panas satelit NASA (VIIRS), dibaca dengan karhutla. Titik panas tidak sama dengan lahan terbakar. ${url}`,
-    place: "Pilih tempat", custom: "Kotak yang saya gambar", draw: "Atau gambar kotak di peta", drawing: "Seret di peta untuk menggambar kotak",
+    place: "Pilih tempat", custom: "Kotak yang saya gambar", draw: "Gambar kotak di peta", drawing: "Seret di peta untuk menggambar kotak",
     run: "Tampilkan riwayat kebakaran", idle: "Tidak ada yang diunggah. Hanya data di sekitar tempat itu yang diunduh.",
     advanced: "Pilihan lain", west: "Barat", south: "Selatan", east: "Timur", north: "Utara",
     burnedfiles: "Punya peta lahan terbakar? Tambahkan untuk membandingkan (opsional)",
@@ -99,7 +121,7 @@ const TEXT = {
     burnedHint: (years, fp, burned, ratio, of) => `Dibandingkan pada ${years}${of}: ${fp} ha tercakup titik panas, dibanding ${burned} ha terbakar menurut peta Anda, rasio ${ratio}. Ini dua cara mengukur yang berbeda, bukan nilai benar atau salah; angkanya berubah menurut tempat dan vegetasi (sekitar 2 sampai 3 pada uji Indonesia, sekitar 0,5 di Brasil tengah).${years.includes(",") ? "" : " Hanya satu tahun, jadi anggap sebagai perbandingan kasar."}`,
     burnedOther: (name, n) => `${name}: tidak ada yang bertanda 1 di tempat Anda, jadi tidak ada lahan terbakar yang dihitung. Peta ini mungkin memakai kode lain (${n} piksel bernilai lebih tinggi). Hanya 1 yang dihitung terbakar.`,
     burnedNone: (name) => `${name}: tidak ada yang bertanda 1 di tempat Anda, jadi tidak ada lahan terbakar yang dihitung. Entah tidak ada yang terbakar di sini pada tahun itu, atau peta memakai kode lain.`,
-    areafile: "Atau file batas wilayah (GeoJSON atau KML)", ownfiles: "Pakai file titik panas NASA saya (CSV), bukan data online",
+    areafile: "File batas wilayah (GeoJSON atau KML)", ownfiles: "Pakai file titik panas NASA saya (CSV), bukan data online",
     margin: "Jarak tambahan di sekitar tempat (derajat; 0,25 sekitar 28 km)", legend: "Berapa tahun tiap petak terkena (1 petak = 375 m)", "legend-note": "Tiap petak dihitung sendiri, jadi petak terparah bisa lebih sedikit tahunnya daripada seluruh wilayah. Klik petak untuk melihat angkanya.", "f-years-hint": "Satu tahun dihitung jika ada satu titik panas saja di wilayah ini.",
     "square-hit": (a, b) => `Petak ini terkena titik panas pada ${a} dari ${b} tahun`,
     "f-area": "Luas wilayah", "f-years": "Tahun ada titik panas di wilayah ini", "f-mean": "Rata-rata luas terkena titik panas per tahun", "f-worst": "Tahun terburuk",
@@ -126,9 +148,9 @@ const TEXT = {
     headline: (r, ha, pct) => r.summary.years_with_fire === 0
       ? `Tidak ada titik panas yang terdeteksi di sini selama ${r.record.seasons} tahun catatan satelit.`
       : `Satelit melihat setidaknya satu titik panas di sini pada ${r.summary.years_with_fire} dari ${r.record.seasons} tahun. Tahun terburuk adalah ${r.summary.worst_year}: titik panas mencakup ${ha(r.summary.worst_year_footprint_ha)} ha (${pct} dari wilayah ini).`,
-    pick: "Pilih tempat contoh…", "no-box": "Belum ada tempat. Gambar kotak di peta, atau pilih contoh.", errNoBox: "Gambar kotak di peta dulu, atau pilih tempat contoh.",
+    pick: "Pilih tempat contoh…", "no-box": "Belum ada tempat.", errNoBox: "Pilih tempat dulu: ketik nama, beri titik, gambar kotak, atau pilih file.",
     errBox: "Kotak harus punya barat lebih kecil dari timur dan selatan lebih kecil dari utara.",
-    errNone: "Tidak pernah ada titik panas tercatat di sekitar tempat ini dalam data online, yang hanya mencakup Indonesia. Periksa tempatnya.",
+    errNone: "Data online tidak punya apa-apa di sekitar tempat ini. Cakupannya Indonesia (dua satelit) dan Brasil tengah dan utara (satelit lama saja). Untuk negara lain, pakai file NASA sendiri di Pilihan lain.",
     errLarge: (n, max) => `Tempat ini terlalu besar untuk halaman ini (${n} petak data, batasnya ${max}). Pilih tempat yang lebih kecil.`,
     errData: "Data online tidak tersedia di sini. Pakai file sendiri di Pilihan lain.",
     errTile: (name, code) => `Petak data ${name} gagal diunduh (${code}).`,
@@ -150,6 +172,7 @@ const errorBox = $("error");
 const result = $("result");
 const ready = init();
 const MAX_TILES = 60;
+const MAX_SQUARES = 60000;
 let lang = (navigator.language || "en").toLowerCase().startsWith("id") ? "id" : "en";
 let lastJson = null;
 let lastReport = null;
@@ -161,6 +184,10 @@ const SATELLITES = {
   snpp: { index: "data/index.json", tiles: "data/tiles/" },
   noaa20: { index: "data/noaa20/index.json", tiles: "data/noaa20/tiles/" },
 };
+// Other regions, tried when the main tiles hold nothing around the place.
+const EXTRA = { snpp: [{ index: "data/bra/index.json", tiles: "data/bra/tiles/" }] };
+const extraIndexes = {};
+const loadIndex = (url) => (extraIndexes[url] ||= fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null));
 let satellite = "snpp";
 let partialNote = null;
 let idle = true;
@@ -202,7 +229,15 @@ const css = getComputedStyle(document.documentElement);
 const token = (name) => css.getPropertyValue(name).trim();
 const boxLayer = L.rectangle([[0, 0], [0, 0]], { color: token("--color-accent"), weight: 2, fill: false, interactive: false }).addTo(map);
 const cellLayer = L.layerGroup().addTo(map);
+const placeLayer = L.layerGroup().addTo(map);
 let fileArea = null;
+let picked = null;
+/** Forget a place picked by name or from a file. */
+function dropPlace() {
+  fileArea = null; picked = null;
+  $("area").value = "";
+  placeLayer.clearLayers();
+}
 
 function getBox() {
   // An empty box is not 0: it would make a sliver reaching the equator.
@@ -235,13 +270,16 @@ function keepBox() {
 function remember() {
   const b = getBox();
   const ok = b.every(Number.isFinite) && b[0] < b[2] && b[1] < b[3];
-  const sat = satellite === "snpp" ? "" : `&sat=${satellite}`;
+  const sat = (satellite === "snpp" ? "" : `&sat=${satellite}`) + (picked ? `&place=${picked.cc}:${picked.group}:${encodeURIComponent(picked.id)}` : "");
   history.replaceState(null, "", (ok ? `#box=${b.join(",")}&lang=${lang}` : `#lang=${lang}`) + sat);
 }
+let linkedPlace = null;
 function recall() {
   const q = new URLSearchParams(location.hash.slice(1));
   if (TEXT[q.get("lang")]) lang = q.get("lang");
   if (q.get("sat") in SATELLITES) satellite = q.get("sat");
+  const place = (q.get("place") || "").split(":");
+  if (place.length === 3 && PLACE_SETS.includes(place[0]) && /^[\w.+-]+$/.test(place[1])) linkedPlace = { cc: place[0], group: place[1], id: place[2] };
   const b = (q.get("box") || "").split(",").map(Number);
   const ok = b.length === 4 && b.every(Number.isFinite) && b[0] < b[2] && b[1] < b[3] && b[0] >= -180 && b[2] <= 180 && b[1] >= -90 && b[3] <= 90;
   return ok ? b : null;
@@ -250,7 +288,15 @@ function fillSatellites() {
   const select = $("satellite");
   select.replaceChildren(new Option(t().satSnpp, "snpp"), new Option(t().satN20, "noaa20"));
   select.value = satellite;
+  for (const b of $("sats").children) b.setAttribute("aria-pressed", String(b.dataset.sat === satellite));
 }
+$("sats").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-sat]");
+  if (!b || b.dataset.sat === satellite) return;
+  $("satellite").value = b.dataset.sat;
+  $("satellite").dispatchEvent(new Event("change"));
+  fillSatellites();
+});
 $("satellite").addEventListener("change", () => {
   satellite = $("satellite").value;
   setRecord();
@@ -269,13 +315,138 @@ function fillPlaces() {
 $("place").addEventListener("change", () => {
   const i = $("place").value;
   if (i === "") return;
-  if (i !== "custom") { fileArea = null; $("area").value = ""; setBox(PLACES[Number(i)].box); }
+  if (i !== "custom") { dropPlace(); setBox(PLACES[Number(i)].box); }
 });
 for (const id of ["west", "south", "east", "north"]) {
   $(id).addEventListener("change", () => {
     const b = getBox();
     if (b.every(Number.isFinite) && b[0] < b[2] && b[1] < b[3]) { $("place").value = "custom"; setBox(b); }
   });
+}
+
+// ---------- ways to give a place ----------
+function setMode(mode) {
+  for (const b of $("modes").children) {
+    const on = b.dataset.mode === mode;
+    b.setAttribute("aria-pressed", String(on));
+    $(`mode-${b.dataset.mode}`).hidden = !on;
+  }
+}
+$("modes").addEventListener("click", (e) => { const b = e.target.closest("[data-mode]"); if (b) setMode(b.dataset.mode); });
+$("views").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-view]");
+  if (!b) return;
+  for (const x of $("views").children) {
+    x.setAttribute("aria-pressed", String(x === b));
+    $(`view-${x.dataset.view}`).hidden = x !== b;
+  }
+});
+
+// A place by its name. The names and outlines are files of this site: no search service is asked.
+const PLACE_SETS = ["idn", "bra"];
+let placeNames = null;
+const placeGroups = {};
+const fold = (text) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function loadNames() {
+  placeNames ||= Promise.all(PLACE_SETS.map(async (cc) => {
+    try {
+      const r = await fetch(`data/places/${cc}/names.json.gz`);
+      if (!r.ok) return [];
+      // name, parent, level, group, id, west, south, east, north
+      return JSON.parse(await gunzip(r)).map((row) => ({ cc, row, key: fold(row[0]), all: fold(`${row[0]} ${row[1]}`) }));
+    } catch { return []; }
+  })).then((lists) => lists.flat());
+  return placeNames;
+}
+const placeKind = (cc, level, parent) => [t().levels[cc][level], parent, t().countries[cc]].filter(Boolean).join(", ");
+/** Up to `limit` places for what was typed: the whole name first, then its start, then any word. */
+function findPlaces(list, text, limit = 8) {
+  const words = fold(text).split(/[\s,]+/).filter(Boolean);
+  if (words.length === 0 || words.join("").length < 2) return [];
+  const whole = words.join(" ");
+  const hits = [];
+  for (const p of list) {
+    if (!words.every((w) => p.all.includes(w))) continue;
+    const rank = p.key === whole ? 0 : p.key.startsWith(whole) ? 1 : p.key.includes(words[0]) ? 2 : 3;
+    hits.push([rank, p]);
+  }
+  hits.sort((a, b) => a[0] - b[0] || a[1].row[2] - b[1].row[2] || a[1].key.localeCompare(b[1].key));
+  return hits.slice(0, limit).map((h) => h[1]);
+}
+let searchTimer = 0;
+async function showFound() {
+  const text = $("search").value;
+  const found = $("found");
+  if (text.trim().length < 2) { found.replaceChildren(); return; }
+  if (!placeNames) { const li = document.createElement("li"); li.className = "hint"; li.textContent = t().searchLoading; found.replaceChildren(li); }
+  const list = await loadNames();
+  if (text !== $("search").value) return;
+  const hits = findPlaces(list, text);
+  const note = (message) => { const li = document.createElement("li"); li.className = "hint"; li.textContent = message; return li; };
+  if (list.length === 0) { found.replaceChildren(note(t().searchFail)); return; }
+  if (hits.length === 0) { found.replaceChildren(note(t().searchNone)); return; }
+  found.replaceChildren(...hits.map((p) => {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button";
+    const name = document.createElement("b"); name.textContent = p.row[0];
+    const kind = document.createElement("span"); kind.textContent = placeKind(p.cc, p.row[2], p.row[1]);
+    b.append(name, kind);
+    b.addEventListener("click", () => pickPlace(p.cc, p.row[3], p.row[4]));
+    li.append(b);
+    return li;
+  }));
+}
+$("search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(showFound, 120); });
+$("search").addEventListener("focus", () => { loadNames(); });
+$("search").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  $("found").querySelector("button")?.click();
+});
+function groupFor(cc, group) {
+  const key = `${cc}/${group}`;
+  placeGroups[key] ||= fetch(`data/places/${cc}/geom/${group}.json.gz`).then(async (r) => {
+    if (!r.ok) throw new Error(t().errPlace);
+    return JSON.parse(await gunzip(r));
+  });
+  placeGroups[key].catch(() => { delete placeGroups[key]; });
+  return placeGroups[key];
+}
+async function pickPlace(cc, group, id) {
+  errorBox.hidden = true;
+  say(t().loadingPlace, true);
+  try {
+    const collection = await groupFor(cc, group);
+    const feature = collection.features.find((f) => f.properties.id === id);
+    if (!feature) throw new Error(t().errPlace);
+    showPlace(cc, group, collection, feature);
+    idle = true; status.dataset.busy = "false"; status.textContent = t().idle;
+  } catch (e) {
+    fail(e instanceof Error ? e.message : String(e));
+  }
+}
+/** The picked place in the accent colour, its neighbours of the same kind as thin outlines to click. */
+function showPlace(cc, group, collection, feature) {
+  const props = feature.properties;
+  const label = `${props.name} (${placeKind(cc, props.level, props.parent)})`;
+  dropPlace();
+  fileArea = JSON.stringify({ type: "Feature", properties: { name: label }, geometry: feature.geometry });
+  picked = { cc, group, id: props.id };
+  $("place").value = "custom";
+  setBox(bounds(feature.geometry));
+  boxLayer.setStyle({ opacity: 0 });
+  $("box-text").textContent = label;
+  $("search").value = props.name;
+  $("found").replaceChildren();
+  L.geoJSON(collection.features.filter((f) => f !== feature && f.properties.level === props.level), {
+    style: { color: token("--color-muted"), weight: 1, fillOpacity: 0 },
+    onEachFeature: (f, layer) => {
+      layer.bindTooltip(f.properties.name, { sticky: true });
+      layer.on("click", () => { if (!drawing) showPlace(cc, group, collection, f); });
+    },
+  }).addTo(placeLayer);
+  L.geoJSON(feature, { style: { color: token("--color-accent"), weight: 2.5, fillOpacity: 0.06 }, interactive: false }).addTo(placeLayer);
 }
 
 // A point and a radius: no map app needed, and nothing leaves the page.
@@ -291,7 +462,7 @@ function usePoint() {
   const km = Number($("radius").value);
   const dLat = km / 111.32;
   const dLon = km / (111.32 * Math.max(0.05, Math.cos((p[0] * Math.PI) / 180)));
-  fileArea = null; $("area").value = "";
+  dropPlace();
   $("place").value = "custom";
   setBox([p[1] - dLon, p[0] - dLat, p[1] + dLon, p[0] + dLat]);
 }
@@ -333,7 +504,7 @@ mapEl.addEventListener("pointerup", (e) => {
   corner = null;
   setDrawing(false);
   if (b.getEast() - b.getWest() < 0.005 || b.getNorth() - b.getSouth() < 0.005) return keepBox();
-  fileArea = null; $("area").value = "";
+  dropPlace();
   $("place").value = "custom";
   setBox([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], false);
 });
@@ -353,11 +524,12 @@ function kmlToGeojson(text) {
 
 $("area").addEventListener("change", async () => {
   const file = $("area").files[0];
+  placeLayer.clearLayers(); picked = null;
   if (!file) { fileArea = null; return; }
   fileArea = await file.text();
   errorBox.hidden = true;
   if (fileArea.trimStart().startsWith("<")) {
-    try { fileArea = kmlToGeojson(fileArea); } catch (e) { fileArea = null; $("area").value = ""; return fail(e.message); }
+    try { fileArea = kmlToGeojson(fileArea); } catch (e) { dropPlace(); return fail(e.message); }
   }
   try {
     const [w, s, e, n] = bounds(JSON.parse(fileArea));
@@ -442,7 +614,7 @@ async function gunzip(response) {
 function areaText() {
   if (fileArea) return fileArea;
   const [w, s, e, n] = getBox();
-  if ([w, s, e, n].every((x) => x === 0)) throw new Error(t().errNoBox);
+  if ([w, s, e, n].every((x) => !Number.isFinite(x) || x === 0)) throw new Error(t().errNoBox);
   if (![w, s, e, n].every(Number.isFinite) || w >= e || s >= n) throw new Error(t().errBox);
   const i = $("place").value;
   const name = i === "custom" ? `${w}, ${s}, ${e}, ${n}` : PLACES[Number(i)][lang];
@@ -576,10 +748,14 @@ function drawCells(cells, seasons) {
   $("legend").hidden = !cells || cells.cells.length === 0;
   if (!cells) return;
   const ramp = [1, 2, 3, 4, 5].map((i) => token(`--data-${i}`));
-  const max = Math.max(1, ...cells.cells.map((c) => c[2]));
+  // Not a spread: a large place has more squares than a call takes arguments.
+  const max = cells.cells.reduce((m, c) => Math.max(m, c[2]), 1);
+  const many = cells.cells.length > MAX_SQUARES;
+  $("legend-many").hidden = !many;
+  $("legend-many").textContent = many ? t().cellsMany(cells.cells.length.toLocaleString(lang)) : "";
   const R = 6371007.181;
   const dLon = (cells.cell_m / R) * (180 / Math.PI);
-  for (const [lat, lon, years] of cells.cells) {
+  for (const [lat, lon, years] of many ? [] : cells.cells) {
     const dLat = (cells.cell_m / (R * Math.cos((lat * Math.PI) / 180))) * (180 / Math.PI);
     const step = max === 1 ? 4 : Math.min(4, Math.floor(((years - 1) / (max - 1)) * 4.999));
     L.rectangle([[lat - dLat / 2, lon - dLon / 2], [lat + dLat / 2, lon + dLon / 2]], {
@@ -677,8 +853,15 @@ form.addEventListener("submit", async (event) => {
         rows += builder.addCsv(file.name, await file.text());
       }
     } else {
-      const index = await indexFor(satellite);
+      let source = SATELLITES[satellite];
+      let index = await indexFor(satellite);
       if (!index) throw new Error(t().errData);
+      if (tilesFor(area, margin, index).length === 0) {
+        for (const other of EXTRA[satellite] || []) {
+          const i = await loadIndex(other.index);
+          if (i && tilesFor(area, margin, i).length > 0) { source = other; index = i; break; }
+        }
+      }
       options.record = [index.first_year, index.last_year];
       if (index.last_day && index.last_day < `${index.last_year}-12-31`) {
         const when = new Date(`${index.last_day}T00:00:00Z`).toLocaleDateString(lang, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
@@ -692,7 +875,7 @@ form.addEventListener("submit", async (event) => {
       const megabytes = (names.reduce((sum, name) => sum + index.tiles[name].bytes, 0) / 1e6).toFixed(1);
       for (const [i, name] of names.entries()) {
         say(t().downloading(i + 1, names.length, megabytes), true);
-        const response = await fetch(`${SATELLITES[satellite].tiles}${name}.csv.gz`);
+        const response = await fetch(`${source.tiles}${name}.csv.gz`);
         if (!response.ok) throw new Error(t().errTile(name, response.status));
         rows += builder.addCsv(name, await gunzip(response));
       }
@@ -773,3 +956,5 @@ const linked = recall();
 applyLanguage();
 setRecord();
 if (linked) { $("place").value = "custom"; setBox(linked); } else clearBox();
+if (linkedPlace) pickPlace(linkedPlace.cc, linkedPlace.group, linkedPlace.id);
+else if (linked) setMode("box");

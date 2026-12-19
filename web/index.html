@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>karhutla: where have fire hotspots been detected?</title>
-<meta name="description" content="Pick a place in Indonesia on the map and see its record of satellite fire hotspots, 2012 to 2026. Computed in your browser.">
+<meta name="description" content="Pick a village, district or any place on the map and see its record of satellite fire hotspots since 2012. Computed in your browser.">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <link rel="stylesheet" href="app.css">
 </head>
@@ -23,32 +23,64 @@
   <div class="work">
     <form id="form" class="panel" novalidate>
       <h1 data-t="title">Where have fire hotspots been detected?</h1>
-      <p class="lead" data-t="lead">Pick a place in Indonesia. You get its record of satellite fire hotspots, 2012 to 2026.</p>
+      <p class="lead" data-t="lead">Pick a place. You get its record of satellite fire hotspots, 2012 to 2026.</p>
 
       <div class="step">
         <p class="step-n">1</p>
         <div class="field">
-          <label for="place" data-t="place">Pick a place</label>
-          <select id="place"></select>
-          <button id="draw" class="secondary" type="button" aria-pressed="false" data-t="draw">Or draw a box on the map</button>
-          <p class="hint" id="box-text"></p>
-          <label for="point" data-t="point">Or type a point: latitude, longitude</label>
-          <div class="point-row">
-            <input id="point" type="text" inputmode="text" autocomplete="off" placeholder="-2.2, 113.9" aria-describedby="point-help">
-            <select id="radius" aria-label="Radius">
-              <option value="1">1 km</option><option value="5" selected>5 km</option><option value="10">10 km</option><option value="25">25 km</option>
-            </select>
-            <button id="point-go" class="secondary" type="button" data-t="pointgo">Use this point</button>
+          <p class="label" id="place-label" data-t="place">Pick a place</p>
+          <div class="tabs" id="modes" role="group" aria-labelledby="place-label">
+            <button type="button" class="tab" data-mode="name" aria-pressed="true" data-t="m-name">Name</button>
+            <button type="button" class="tab" data-mode="point" aria-pressed="false" data-t="m-point">Point</button>
+            <button type="button" class="tab" data-mode="box" aria-pressed="false" data-t="m-box">Box</button>
+            <button type="button" class="tab" data-mode="file" aria-pressed="false" data-t="m-file">File</button>
           </div>
-          <p class="hint" id="point-help" data-t="point-help">Paste it from a map app. The place becomes a square around the point, with this radius.</p>
+          <div id="mode-name" class="mode">
+            <label for="search" data-t="search">Type a village, district or municipality</label>
+            <input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="Tumbang Nusa" aria-describedby="search-help" aria-controls="found">
+            <ul id="found" class="found" aria-live="polite"></ul>
+            <p class="hint" id="search-help" data-t="search-help">Indonesia (villages, districts, regencies) and Brazil (municipalities). The list of names is part of this page, so what you type is sent nowhere. After a pick, click any outline on the map to move to a neighbour.</p>
+          </div>
+          <div id="mode-point" class="mode" hidden>
+            <label for="point" data-t="point">Latitude, longitude</label>
+            <div class="point-row">
+              <input id="point" type="text" inputmode="text" autocomplete="off" placeholder="-2.2, 113.9" aria-describedby="point-help">
+              <select id="radius" aria-label="Radius">
+                <option value="1">1 km</option><option value="5" selected>5 km</option><option value="10">10 km</option><option value="25">25 km</option>
+              </select>
+              <button id="point-go" class="secondary" type="button" data-t="pointgo">Use this point</button>
+            </div>
+            <p class="hint" id="point-help" data-t="point-help">Paste it from a map app. The place becomes a square around the point, with this radius.</p>
+          </div>
+          <div id="mode-box" class="mode" hidden>
+            <button id="draw" class="secondary" type="button" aria-pressed="false" data-t="draw">Draw a box on the map</button>
+            <label for="place" data-t="examples">Or start from an example</label>
+            <select id="place"></select>
+            <div class="box">
+              <label><span data-t="west">West</span><input id="west" type="number" step="0.01" min="-180" max="180" inputmode="decimal"></label>
+              <label><span data-t="south">South</span><input id="south" type="number" step="0.01" min="-90" max="90" inputmode="decimal"></label>
+              <label><span data-t="east">East</span><input id="east" type="number" step="0.01" min="-180" max="180" inputmode="decimal"></label>
+              <label><span data-t="north">North</span><input id="north" type="number" step="0.01" min="-90" max="90" inputmode="decimal"></label>
+            </div>
+          </div>
+          <div id="mode-file" class="mode" hidden>
+            <label for="area" data-t="areafile">A file with the outline of the place (GeoJSON or KML)</label>
+            <input id="area" type="file" accept=".geojson,.json,.kml,application/geo+json,application/json,application/vnd.google-earth.kml+xml">
+            <p class="hint" data-t="file-help">A farm, a concession, a park: any outline you have. It is read in this browser and not sent anywhere.</p>
+          </div>
+          <p class="hint" id="box-text"></p>
         </div>
       </div>
 
       <div class="step">
         <p class="step-n">2</p>
         <div class="field">
-          <label for="satellite" data-t="satellite">Satellite</label>
-          <select id="satellite"></select>
+          <p class="label" id="sat-label" data-t="satellite">Satellite</p>
+          <div class="tabs two-up" id="sats" role="group" aria-labelledby="sat-label">
+            <button type="button" class="tab tall" data-sat="snpp" aria-pressed="true"><b data-t="sat-old">Older satellite</b><span data-t="sat-old-d">S-NPP, 2012 to Nov 2026</span></button>
+            <button type="button" class="tab tall" data-sat="noaa20" aria-pressed="false"><b data-t="sat-new">Newer satellite</b><span data-t="sat-new-d">NOAA-20, 2018 to now</span></button>
+          </div>
+          <select id="satellite" hidden aria-hidden="true" tabindex="-1"></select>
         </div>
       </div>
 
@@ -76,14 +108,6 @@
 
       <details>
         <summary data-t="advanced">More options</summary>
-        <div class="box">
-          <label><span data-t="west">West</span><input id="west" type="number" step="0.01" min="-180" max="180" inputmode="decimal"></label>
-          <label><span data-t="south">South</span><input id="south" type="number" step="0.01" min="-90" max="90" inputmode="decimal"></label>
-          <label><span data-t="east">East</span><input id="east" type="number" step="0.01" min="-180" max="180" inputmode="decimal"></label>
-          <label><span data-t="north">North</span><input id="north" type="number" step="0.01" min="-90" max="90" inputmode="decimal"></label>
-        </div>
-        <label for="area" data-t="areafile">Or a file with the outline of the place (GeoJSON or KML)</label>
-        <input id="area" type="file" accept=".geojson,.json,.kml,application/geo+json,application/json,application/vnd.google-earth.kml+xml">
         <label for="csv" data-t="ownfiles">Use my own NASA hotspot files (CSV) instead of the online data</label>
         <input id="csv" type="file" accept=".csv,text/csv" multiple>
         <label for="margin" data-t="margin">Extra distance around the place (degrees; 0.25 is about 28 km)</label>
@@ -100,6 +124,7 @@
           <i class="sw s1"></i><i class="sw s2"></i><i class="sw s3"></i><i class="sw s4"></i><i class="sw s5"></i>
           <span id="legend-max" class="num"></span>
         </div>
+        <p class="legend-note" id="legend-many" hidden></p>
         <p class="legend-note" data-t="legend-note">Squares are counted one by one, so the most-hit square can have fewer years than the whole place. Click a square to read its count.</p>
       </div>
     </div>
@@ -128,18 +153,25 @@
       <p class="hint" data-t="chart-hint">Hectares covered by satellite hotspot detections. This is not the same as burned area.</p>
     </section>
 
-    <section class="two">
-      <div>
-        <h2 data-t="by-year">Year by year</h2>
+    <section>
+      <div class="tabs wide" id="views" role="group" aria-label="Tables">
+        <button type="button" class="tab" data-view="years" aria-pressed="true" data-t="by-year">Year by year</button>
+        <button type="button" class="tab" data-view="often" aria-pressed="false" data-t="how-often">How large were the worst years?</button>
+        <button type="button" class="tab" data-view="groups" aria-pressed="false" data-t="largest">Largest groups of nearby hotspots</button>
+      </div>
+      <div class="view" id="view-years">
+        <h2 class="print-only" data-t="by-year">Year by year</h2>
         <div class="scroll"><table id="t-years"><thead><tr><th data-t="th-year">Year</th><th class="num" data-t="th-det">Hotspots</th><th class="num" data-t="th-ev">Groups of nearby hotspots</th><th class="num" data-t="th-ha">Under hotspots (ha)</th><th class="num" id="th-burned" data-t="th-burned" hidden>Burned, your map (ha)</th><th class="num" data-t="th-share">Share of the place</th><th class="num" data-t="th-gap">Days without data</th></tr></thead><tbody></tbody></table></div>
         <p class="hint" id="burned-hint" hidden></p>
         <p class="hint" id="gap-hint" data-t="gap-hint" hidden>* The satellite data is missing on some days of this year, so it reads lower than it was.</p>
       </div>
-      <div>
-        <h2 data-t="how-often">How large were the worst years?</h2>
+      <div class="view" id="view-often" hidden>
+        <h2 class="print-only" data-t="how-often">How large were the worst years?</h2>
         <div class="scroll"><table id="t-periods"><thead><tr><th data-t="th-once">Seen about once in</th><th class="num" data-t="th-atleast">A year with at least (ha under hotspots)</th></tr></thead><tbody></tbody></table></div>
         <p class="hint" id="often-hint"></p>
-        <h2 class="gap" data-t="largest">Largest groups of nearby hotspots</h2>
+      </div>
+      <div class="view" id="view-groups" hidden>
+        <h2 class="print-only" data-t="largest">Largest groups of nearby hotspots</h2>
         <div class="scroll"><table id="t-events"><thead><tr><th data-t="th-first">First seen</th><th data-t="th-last">Last seen</th><th class="num" data-t="th-inside">Inside the place (ha)</th></tr></thead><tbody></tbody></table></div>
         <p class="hint" data-t="largest-hint">A group is hotspots close in space and time. It can be one fire or several that ran together.</p>
       </div>
@@ -165,6 +197,7 @@
 
 <footer class="container foot">
   <p data-t="foot">Hotspot data: NASA FIRMS, VIIRS 375 m (S-NPP or NOAA-20, your choice). Map: OpenStreetMap contributors. A research tool, not a warning system.</p>
+  <p data-t="foot-places">Place outlines: Indonesia from Badan Pusat Statistik (BPS) through OCHA on HDX, CC BY-IGO; Brazil from IBGE through geoBoundaries, CC BY 3.0 IGO. Simplified to about 50 m; they can differ from official boundaries.</p>
   <p><span data-t="contact">Contact the author:</span> <a href="https://www.linkedin.com/in/rino-a-12769910a/" rel="noopener">LinkedIn</a></p>
 </footer>
 <noscript><p class="container">This page needs JavaScript and WebAssembly.</p></noscript>

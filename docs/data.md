@@ -56,3 +56,30 @@ pass the file to `karhutla calibrate`.
 The helper scripts that drive firedpy are not part of this repository. Note that
 firedpy 2.0.0 prints dates one day early: it stores days since 1970-01-01 and
 subtracts one more.
+
+## Place outlines for the demo
+
+The demo finds a place by name without a search service: the names and outlines
+are static files next to the hotspot tiles (branch `data`, folder `places/`).
+
+| Country | Levels | Places | Source | Licence |
+|---|---|---|---|---|
+| Indonesia | regency or city, district, village | 89,503 | Badan Pusat Statistik (BPS), COD-AB Indonesia version 01 (2020), through OCHA ROAP on HDX | CC BY-IGO |
+| Brazil | municipality | 5,570 | IBGE and OCHA ROLAC, through geoBoundaries (gbOpen ADM2, 2020) | CC BY 3.0 IGO |
+
+Layout, schema `karhutla.places/1`:
+
+- `places/<cc>/index.json`: source, licence, number of places and the field order.
+- `places/<cc>/names.json.gz`: one row per place, `[name, parent, level, group, id, west, south, east, north]`.
+- `places/<cc>/geom/<group>.json.gz`: a GeoJSON FeatureCollection of the places of one group (a regency
+  in Indonesia, a 2° square in Brazil), each a MultiPolygon with `id`, `name`, `parent`, `level`.
+
+The outlines were simplified with a tolerance of 0.0005° (about 50 m), each place on its own, so
+neighbours can overlap or leave a gap of that size, and positions are rounded to 5 decimals. They are
+for picking a place, not for a legal boundary. The cutting script used GDAL and is not in the
+repository (the project holds no Python). A place of another country still works from a file
+(GeoJSON or KML), a point or a box.
+
+Hotspot tiles of Brazil (`bra/`, S-NPP 2012 to 2025, box of the Brazil test) are read when the
+Indonesian tiles hold nothing around the place. Other countries need the person's own FIRMS files.
+

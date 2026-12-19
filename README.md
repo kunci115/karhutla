@@ -329,8 +329,12 @@ memory; an event that leaves that band and comes back is split.
   Not yet opened in GeoPandas
 - [x] **FlatGeobuf** footprints (`events --flatgeobuf`, optional feature, with a spatial
   index for web maps). Opened with GDAL: same polygons and area as the GeoJSON; not yet tried in a web map
-- [ ] **Pick a village or district** on the map (needs boundary data with a
-  licence that allows redistribution)
+- [x] **Pick a village or district by name** in the demo: Indonesia down to the village
+  (89,503 places, BPS through OCHA on HDX, CC BY-IGO) and Brazil by municipality (5,570, IBGE through
+  geoBoundaries, CC BY 3.0 IGO). The names and outlines are files of the site, so a search asks no
+  outside service. The demo layout was redone around it (four ways to give a place, two satellite
+  buttons, tables in tabs), and reads central and northern Brazil from its own hotspot tiles
+  ([docs/data.md](docs/data.md))
 - [x] **Peat per polygon**: `karhutla report --peat peat.tif` gives the share of
   the area and of the hotspot footprint that is on peat (6,000 polygons in about
   3 minutes)
