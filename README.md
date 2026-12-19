@@ -321,7 +321,9 @@ memory; an event that leaves that band and comes back is split.
 - [x] **Footprint polygons** in the events output (`footprints.geojson`; about
   100 MB for Indonesia 2019)
 - [x] **GeoParquet** footprints (`events --parquet`, optional feature, pure Rust).
-  Checked by reading the file back in Rust; not yet opened in GeoPandas or DuckDB
+  Checked by reading the file back in Rust and in DuckDB 2.0 (spatial extension): it is read as a native
+  geometry column in CRS84, all 2,254 test polygons valid, total area equal to the GeoJSON to every digit.
+  Not yet opened in GeoPandas
 - [ ] **FlatGeobuf** output, if someone needs it for web maps
 - [ ] **Pick a village or district** on the map (needs boundary data with a
   licence that allows redistribution)
